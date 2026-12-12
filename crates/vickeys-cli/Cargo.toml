@@ -1,0 +1,19 @@
+[package]
+name = "vickeys-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "CLI and animation daemon for HP Victus/OMEN 4-zone RGB keyboards on Arch Linux"
+
+[[bin]]
+name = "vickeys"
+path = "src/main.rs"
+
+[[bin]]
+name = "vickeys-daemon"
+path = "src/bin/vickeys_daemon.rs"
+
+[dependencies]
+clap.workspace = true
+vickeys-core = { path = "../vickeys-core" }

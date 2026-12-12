@@ -1,0 +1,12 @@
+[Unit]
+Description=vickeys HP Victus/OMEN 4-zone RGB keyboard animation daemon
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/vickeys-daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
