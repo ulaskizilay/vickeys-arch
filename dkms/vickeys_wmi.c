@@ -32,6 +32,8 @@
 #define HPWMI_FOURZONE_SET_COLOR 0x03U
 #define HPWMI_FOURZONE_GET_BRIGHTNESS 0x04U
 #define HPWMI_FOURZONE_SET_BRIGHTNESS 0x05U
+#define HPWMI_FOURZONE_LIGHTING_ON 228U
+#define HPWMI_FOURZONE_LIGHTING_OFF 100U
 #define HPWMI_FOURZONE_DATA_SIZE 128U
 #define HPWMI_ZONE_OFFSET 25U
 #define VICKEYS_ZONE_BYTES 12U
@@ -117,14 +119,19 @@ out_free:
 
 static int vickeys_hw_write_zones(const u8 zones[VICKEYS_ZONE_BYTES])
 {
-	u8 payload[HPWMI_FOURZONE_DATA_SIZE];
+	u8 state[HPWMI_FOURZONE_DATA_SIZE];
 	int err;
 
-	memset(payload, 0, sizeof(payload));
-	memcpy(payload + HPWMI_ZONE_OFFSET, zones, VICKEYS_ZONE_BYTES);
+	memset(state, 0, sizeof(state));
+	err = vickeys_wmi_call(HPWMI_FOURZONE_GET_COLOR, state, sizeof(state),
+			       state, sizeof(state));
+	if (err)
+		return err;
 
-	err = vickeys_wmi_call(HPWMI_FOURZONE_SET_COLOR, payload, sizeof(payload),
-			       NULL, 0);
+	memcpy(state + HPWMI_ZONE_OFFSET, zones, VICKEYS_ZONE_BYTES);
+
+	err = vickeys_wmi_call(HPWMI_FOURZONE_SET_COLOR, state, sizeof(state),
+			       state, sizeof(state));
 	if (!err)
 		memcpy(cached_zones, zones, VICKEYS_ZONE_BYTES);
 
@@ -246,6 +253,16 @@ static struct attribute *vickeys_attrs[] = {
 };
 ATTRIBUTE_GROUPS(vickeys);
 
+static int vickeys_hw_set_lighting_power(bool enabled)
+{
+	u8 state[HPWMI_FOURZONE_DATA_SIZE];
+
+	memset(state, 0, sizeof(state));
+	state[0] = enabled ? HPWMI_FOURZONE_LIGHTING_ON : HPWMI_FOURZONE_LIGHTING_OFF;
+	return vickeys_wmi_call(HPWMI_FOURZONE_SET_BRIGHTNESS, state,
+				sizeof(state), state, sizeof(state));
+}
+
 static int __init vickeys_wmi_init(void)
 {
 	if (!wmi_has_guid(HPWMI_BIOS_GUID)) {
@@ -269,6 +286,7 @@ static int __init vickeys_wmi_init(void)
 		return err;
 	}
 
+	vickeys_hw_set_lighting_power(true);
 	pr_info("registered /sys/class/vickeys/kbd_rgb\n");
 	return 0;
 }
