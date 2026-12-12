@@ -2,6 +2,12 @@
 
 All notable changes to `vickeys-arch` will be documented in this file.
 
+## [0.1.1] - 2026-12-13
+
+### Fixed
+- `vickeys_wmi`: fixed HP WMI `0x20009` commandtype IDs (`0x02` get, `0x03` set, `0x05` brightness) and implemented 128-byte firmware state read-modify-write with lighting enable (`228`) on module init.
+- `README.md` & `site/`: quoted Mermaid node labels, added an interactive HP Victus 16 4-zone RGB keyboard preview, and aligned the footer with `ulaskizilay.me`.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added
