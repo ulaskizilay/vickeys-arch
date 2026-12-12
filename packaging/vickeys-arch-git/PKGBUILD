@@ -1,0 +1,62 @@
+# Maintainer: Ulas Kizilay <ulaskzlay@gmail.com>
+pkgbase=vickeys-arch-git
+pkgname=('vickeys-arch-git' 'vickeys-arch-dkms-git')
+pkgver=0.1.0.r0
+pkgrel=1
+arch=('x86_64')
+url='https://github.com/ulaskizilay/vickeys-arch'
+license=('MIT' 'GPL-2.0-only')
+makedepends=('cargo' 'git')
+source=("git+${url}.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "${srcdir}/vickeys-arch"
+  printf "0.1.0.r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+  cd "${srcdir}/vickeys-arch"
+  export CARGO_TARGET_DIR=target
+  cargo build --release --locked
+}
+
+check() {
+  cd "${srcdir}/vickeys-arch"
+  export CARGO_TARGET_DIR=target
+  cargo test --locked
+}
+
+package_vickeys-arch-git() {
+  pkgdesc='HP Victus and OMEN 4-zone RGB keyboard controller and effect daemon for Arch Linux and CachyOS'
+  license=('MIT')
+  depends=('gcc-libs' 'systemd')
+  optdepends=('vickeys-arch-dkms-git: independent kernel WMI bridge for models without upstream hp-wmi RGB sysfs')
+  provides=('vickeys-arch')
+  conflicts=('vickeys-arch')
+
+  cd "${srcdir}/vickeys-arch"
+  install -Dm755 target/release/vickeys "${pkgdir}/usr/bin/vickeys"
+  install -Dm755 target/release/vickeys-daemon "${pkgdir}/usr/bin/vickeys-daemon"
+  install -Dm644 systemd/vickeys.service "${pkgdir}/usr/lib/systemd/user/vickeys.service"
+  install -Dm644 udev/99-vickeys.rules "${pkgdir}/usr/lib/udev/rules.d/99-vickeys.rules"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+}
+
+package_vickeys-arch-dkms-git() {
+  pkgdesc='Independent HP Victus/OMEN 4-zone RGB WMI kernel module (DKMS) for Arch Linux and CachyOS'
+  license=('GPL-2.0-only')
+  depends=('dkms')
+  optdepends=('clang: required when building against Clang/LLVM kernels such as linux-cachyos')
+  provides=('vickeys-arch-dkms')
+  conflicts=('vickeys-arch-dkms')
+
+  cd "${srcdir}/vickeys-arch"
+  local dkms_dir="${pkgdir}/usr/src/vickeys-arch-0.1.0"
+  install -Dm644 dkms/dkms.conf "${dkms_dir}/dkms.conf"
+  install -Dm644 dkms/Makefile "${dkms_dir}/Makefile"
+  install -Dm644 dkms/vickeys_wmi.c "${dkms_dir}/vickeys_wmi.c"
+  install -Dm644 dkms/LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 systemd/vickeys.modules-load.conf "${pkgdir}/usr/lib/modules-load.d/vickeys.conf"
+}
