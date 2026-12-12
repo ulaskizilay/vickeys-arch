@@ -1,0 +1,5 @@
+# Allow unprivileged users in the `video` or `wheel` group (and active local
+# sessions via uaccess) to control HP Victus/OMEN 4-zone RGB sysfs attributes.
+ACTION=="add", SUBSYSTEM=="vickeys", KERNEL=="kbd_rgb", \
+  RUN+="/bin/chgrp video /sys%p/fourzone /sys%p/brightness", \
+  RUN+="/bin/chmod 0664 /sys%p/fourzone /sys%p/brightness"
