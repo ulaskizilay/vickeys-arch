@@ -32,14 +32,14 @@ Windows ships OMEN Gaming Hub to control HP Victus and OMEN 4-zone RGB keyboards
 
 ```mermaid
 flowchart LR
-    CLI[vickeys CLI] -->|writes profile| CFG[~/.config/vickeys/config.toml]
+    CLI[vickeys CLI] -->|writes profile| CFG["~/.config/vickeys/config.toml"]
     CFG -->|hot-reloaded by| D[vickeys-daemon]
     D -->|samples t, brightness| E[EffectEngine]
     E -->|4-zone RGB frame| B{KeyboardBackend}
-    B -->|vickeys-dkms| K1[/sys/class/vickeys/kbd_rgb/fourzone]
-    B -->|upstream hp-wmi| K2[/sys/devices/platform/hp-wmi/fourzone_color]
+    B -->|vickeys-dkms| K1["/sys/class/vickeys/kbd_rgb/fourzone"]
+    B -->|upstream hp-wmi| K2["/sys/devices/platform/hp-wmi/fourzone_color"]
     B -->|tests / dry-run| M[MockBackend]
-    K1 -->|ACPI WMI 0x20009| FW[HP BIOS / EC]
+    K1 -->|ACPI WMI 0x20009| FW["HP BIOS / EC"]
 ```
 
 See [docs/adr](docs/adr) for architectural decision records in Turkish:
