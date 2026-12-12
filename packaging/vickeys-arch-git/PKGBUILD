@@ -1,7 +1,7 @@
 # Maintainer: Ulas Kizilay <ulaskzlay@gmail.com>
 pkgbase=vickeys-arch-git
 pkgname=('vickeys-arch-git' 'vickeys-arch-dkms-git')
-pkgver=0.1.0.r0
+pkgver=0.1.1.r0
 pkgrel=1
 arch=('x86_64')
 url='https://github.com/ulaskizilay/vickeys-arch'
@@ -12,7 +12,7 @@ sha256sums=('SKIP')
 
 pkgver() {
   cd "${srcdir}/vickeys-arch"
-  printf "0.1.0.r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  printf "0.1.1.r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
 build() {
@@ -53,7 +53,7 @@ package_vickeys-arch-dkms-git() {
   conflicts=('vickeys-arch-dkms')
 
   cd "${srcdir}/vickeys-arch"
-  local dkms_dir="${pkgdir}/usr/src/vickeys-arch-0.1.0"
+  local dkms_dir="${pkgdir}/usr/src/vickeys-arch-0.1.1"
   install -Dm644 dkms/dkms.conf "${dkms_dir}/dkms.conf"
   install -Dm644 dkms/Makefile "${dkms_dir}/Makefile"
   install -Dm644 dkms/vickeys_wmi.c "${dkms_dir}/vickeys_wmi.c"
