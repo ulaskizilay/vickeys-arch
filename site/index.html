@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vickeys-arch | HP Victus &amp; OMEN 4-Zone RGB for Arch Linux &amp; CachyOS</title>
+  <meta name="description" content="Independent Rust RGB keyboard controller, effect daemon, and DKMS WMI bridge for HP Victus and OMEN laptops on Arch Linux and CachyOS.">
+  <meta name="theme-color" content="#070b10">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav">
+      <a class="brand" href="#">
+        <img src="favicon.svg" alt="" width="24" height="24">
+        <span>vickeys-arch</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#simulator">Effects</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#install">Install</a>
+        <a class="btn-outline" href="https://github.com/ulaskizilay/vickeys-arch" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero container">
+      <p class="eyebrow">Arch Linux &amp; CachyOS / Rust + Independent DKMS</p>
+      <h1>OMEN-class RGB effects for HP Victus on Linux.</h1>
+      <p class="lead">
+        Control 4-zone RGB lighting with Solid, Wave, Radial, Breathing, and Spectrum animations.
+        Zero third-party driver dependencies, native CachyOS Clang/LLVM kernel support, and unprivileged systemd daemon execution.
+      </p>
+      <div class="hero-actions">
+        <a class="btn-primary" href="#install">Install via PKGBUILD</a>
+        <a class="btn-secondary" href="https://github.com/ulaskizilay/vickeys-arch" target="_blank" rel="noopener">View Source</a>
+      </div>
+    </section>
+
+    <section id="simulator" class="container section">
+      <div class="section-head">
+        <h2>Live 4-Zone Effect Preview</h2>
+        <p>Same deterministic math as <code>vickeys-core::EffectEngine</code> across WASD, Left, Center, and Right zones.</p>
+      </div>
+      <div class="sim-card">
+        <div class="sim-controls" role="group" aria-label="Effect modes">
+          <button class="mode-btn active" data-mode="wave">Wave</button>
+          <button class="mode-btn" data-mode="radial">Radial</button>
+          <button class="mode-btn" data-mode="breathing">Breathing</button>
+          <button class="mode-btn" data-mode="spectrum">Spectrum</button>
+          <button class="mode-btn" data-mode="solid">Solid</button>
+        </div>
+        <div class="keyboard-deck" aria-label="4-zone keyboard preview">
+          <div class="zone" id="zone-wasd"><span>WASD</span></div>
+          <div class="zone" id="zone-left"><span>Left</span></div>
+          <div class="zone" id="zone-center"><span>Center</span></div>
+          <div class="zone" id="zone-right"><span>Right</span></div>
+        </div>
+        <pre class="cmd-preview" id="cmd-preview"><code>vickeys wave ff0055 00d4ff 7b2cbf --speed 1.4</code></pre>
+      </div>
+    </section>
+
+    <section id="architecture" class="container section">
+      <div class="section-head">
+        <h2>Built Without External Driver Dependencies</h2>
+      </div>
+      <div class="grid">
+        <article class="card">
+          <h3>vickeys-core &amp; Daemon</h3>
+          <p>Stateless effect sampling in Rust with dirty-frame skipping, XDG TOML profile hot-reload, and 24-bit ANSI terminal preview.</p>
+        </article>
+        <article class="card">
+          <h3>Independent DKMS Bridge</h3>
+          <p>Compact <code>vickeys_wmi</code> module exposing <code>/sys/class/vickeys/kbd_rgb/</code> over ACPI WMI <code>0x20009</code> without conflicting with <code>hp-wmi</code>.</p>
+        </article>
+        <article class="card">
+          <h3>CachyOS &amp; Arch Ready</h3>
+          <p><code>dkms/Makefile</code> auto-detects <code>CONFIG_CC_IS_CLANG=y</code> and passes <code>LLVM=1</code> automatically alongside GCC Arch kernels.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="install" class="container section">
+      <div class="section-head">
+        <h2>Quick Start on Arch Linux &amp; CachyOS</h2>
+      </div>
+      <div class="code-box">
+        <pre><code>git clone https://github.com/ulaskizilay/vickeys-arch.git
+cd vickeys-arch/packaging/vickeys-arch-git
+makepkg -si
+
+sudo usermod -aG video "$USER"
+sudo modprobe vickeys_wmi
+vickeys doctor
+systemctl --user enable --now vickeys</code></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer container">
+    <span>MIT License (userspace) / GPL-2.0-only (DKMS)</span>
+    <a href="https://github.com/ulaskizilay/vickeys-arch" target="_blank" rel="noopener">ulaskizilay/vickeys-arch</a>
+  </footer>
+
+  <script src="main.js"></script>
+</body>
+</html>
