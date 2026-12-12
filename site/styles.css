@@ -155,25 +155,77 @@ h1 {
   border-color: var(--accent);
 }
 
-.keyboard-deck {
-  display: grid;
-  grid-template-columns: 0.8fr 1fr 1fr 1fr;
-  gap: 0.75rem;
+.victus-chassis {
+  background: linear-gradient(180deg, #131922 0%, #0b0f15 100%);
+  border: 1px solid #263345;
+  border-radius: 16px;
+  padding: 1.15rem;
   margin-bottom: 1.25rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 40px rgba(0, 0, 0, 0.45);
 }
 
-.zone {
-  height: 84px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+.kbd-grid {
   display: flex;
-  align-items: flex-end;
-  padding: 0.6rem 0.8rem;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.kbd-row {
+  display: grid;
+  grid-template-columns: repeat(18, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.keycap {
+  height: 36px;
+  border-radius: 6px;
+  background: #141b25;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: #e9f2ff;
+  user-select: none;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.08s linear, box-shadow 0.08s linear;
+}
+
+.keycap.wasd-accent {
+  border-width: 1.5px;
+}
+
+.zone-legend {
+  display: flex;
+  justify-content: center;
+  gap: 1.4rem;
+  margin-top: 0.9rem;
   font-size: 0.8rem;
-  font-weight: 700;
-  color: #fff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
-  transition: box-shadow 0.08s linear;
+  color: var(--muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+@media (max-width: 720px) {
+  .keycap {
+    height: 26px;
+    font-size: 0.5rem;
+    border-radius: 4px;
+  }
+  .kbd-row { gap: 0.2rem; }
 }
 
 .cmd-preview, .code-box pre {
@@ -212,5 +264,5 @@ h1 {
 .site-footer a { color: var(--accent); text-decoration: none; }
 
 @media (max-width: 640px) {
-  .keyboard-deck { grid-template-columns: 1fr 1fr; }
+  .nav-links { gap: 0.75rem; font-size: 0.85rem; }
 }

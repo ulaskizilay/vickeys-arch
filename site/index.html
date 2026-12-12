@@ -6,6 +6,7 @@
   <title>vickeys-arch | HP Victus &amp; OMEN 4-Zone RGB for Arch Linux &amp; CachyOS</title>
   <meta name="description" content="Independent Rust RGB keyboard controller, effect daemon, and DKMS WMI bridge for HP Victus and OMEN laptops on Arch Linux and CachyOS.">
   <meta name="theme-color" content="#070b10">
+  <link rel="canonical" href="https://ulaskizilay.me/vickeys-arch/">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -20,6 +21,7 @@
         <a href="#simulator">Effects</a>
         <a href="#architecture">Architecture</a>
         <a href="#install">Install</a>
+        <a href="https://ulaskizilay.me/">ulaskizilay.me</a>
         <a class="btn-outline" href="https://github.com/ulaskizilay/vickeys-arch" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </div>
@@ -52,11 +54,14 @@
           <button class="mode-btn" data-mode="spectrum">Spectrum</button>
           <button class="mode-btn" data-mode="solid">Solid</button>
         </div>
-        <div class="keyboard-deck" aria-label="4-zone keyboard preview">
-          <div class="zone" id="zone-wasd"><span>WASD</span></div>
-          <div class="zone" id="zone-left"><span>Left</span></div>
-          <div class="zone" id="zone-center"><span>Center</span></div>
-          <div class="zone" id="zone-right"><span>Right</span></div>
+        <div class="victus-chassis" aria-label="HP Victus 16 4-zone RGB keyboard preview">
+          <div class="kbd-grid" id="kbd-grid"></div>
+          <div class="zone-legend">
+            <span class="legend-item"><i class="dot" id="dot-wasd"></i>WASD</span>
+            <span class="legend-item"><i class="dot" id="dot-left"></i>Left</span>
+            <span class="legend-item"><i class="dot" id="dot-center"></i>Center</span>
+            <span class="legend-item"><i class="dot" id="dot-right"></i>Right</span>
+          </div>
         </div>
         <pre class="cmd-preview" id="cmd-preview"><code>vickeys wave ff0055 00d4ff 7b2cbf --speed 1.4</code></pre>
       </div>
