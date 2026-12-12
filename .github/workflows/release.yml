@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: build and publish release
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install base packages
+        run: pacman -Sy --noconfirm --needed base-devel git rustup tar
+
+      - uses: actions/checkout@v4
+
+      - name: Install stable toolchain
+        env:
+          RUSTUP_HOME: /opt/rustup
+          CARGO_HOME: /opt/cargo
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Make toolchain available
+        run: ln -sf /opt/cargo/bin/* /usr/local/bin/
+
+      - name: Build release binaries
+        run: cargo build --release --locked
+
+      - name: Package release archive
+        run: |
+          mkdir -p dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64
+          cp target/release/vickeys target/release/vickeys-daemon dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/
+          cp LICENSE README.md CHANGELOG.md dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/
+          cp -r dkms systemd udev dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/
+          tar -C dist -czf vickeys-arch-${GITHUB_REF_NAME}-x86_64.tar.gz vickeys-arch-${GITHUB_REF_NAME}-x86_64
+          sha256sum vickeys-arch-${GITHUB_REF_NAME}-x86_64.tar.gz > vickeys-arch-${GITHUB_REF_NAME}-x86_64.tar.gz.sha256
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            vickeys-arch-${{ github.ref_name }}-x86_64.tar.gz
+            vickeys-arch-${{ github.ref_name }}-x86_64.tar.gz.sha256
