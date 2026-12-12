@@ -1,0 +1,23 @@
+/target/
+**/*.rs.bk
+*.swp
+*.swo
+.DS_Store
+
+# Kernel / DKMS build artifacts
+dkms/*.o
+dkms/*.ko
+dkms/*.mod
+dkms/*.mod.c
+dkms/*.mod.o
+dkms/*.order
+dkms/*.symvers
+dkms/.built-in*
+dkms/.cache.mk
+dkms/.tmp_versions/
+dkms/.*.cmd
+
+# Arch packaging artifacts
+packaging/**/pkg/
+packaging/**/src/
+packaging/**/*.pkg.tar.*
