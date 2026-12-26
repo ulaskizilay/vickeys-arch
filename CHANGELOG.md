@@ -8,12 +8,13 @@ All notable changes to `vickeys-arch` will be documented in this file.
 - `vickeys-sound` crate: procedural Blue/Brown/Red/Topre switch synthesis, Mechvibes V2 sound packs (`config.json` + OGG/WAV timing slices) with best-effort V1 `defines`, a preallocated cpal voice mixer, evdev key capture, and `sound.toml` persistence.
 - `vickeys-soundd` daemon that keeps key sounds alive in the background and hot-reloads `~/.config/vickeys/sound.toml`.
 - `vickeys-ui` eframe/egui control panel with sound, lighting, keyboard, and about tabs, live key visualizer, sound-pack drag and drop, and lighting effect preview.
-- Havit RGB profile sync over the wired vendor HID interface (controller ID 2418).
+- Static color sync for verified external keyboard controllers, with a device-safe color palette.
 - A desktop launcher, shared app and site icon, and interactive four-zone keyboard preview.
 - `systemd/vickeys-sound.service` user unit plus PKGBUILD/release packaging for `vickeys-ui` and `vickeys-soundd`.
 - ADR-0003 documenting the Rust sound engine, daemon/GUI split, and dependency choices.
 
 ### Fixed
+- Lighting actions stay visible at the top right while settings scroll.
 - Sound preview playback with the main sound toggle off, and focused-window playback when global keyboard access is unavailable.
 - Atomic profile writes, writable RGB detection, and exclusive RGB writes while the lighting daemon is active.
 

@@ -1,5 +1,6 @@
 //! Application state, navigation, and sound settings.
 
+use crate::external_keyboard::{self, Connection};
 use crate::theme;
 use eframe::egui::{self, RichText};
 use std::collections::HashMap;
@@ -62,15 +63,16 @@ pub(crate) struct AppState {
 
     // Lighting
     pub(crate) lighting: ProfileConfig,
+    pub(crate) saved_lighting: ProfileConfig,
     pub(crate) lighting_path: PathBuf,
     pub(crate) lighting_error: Option<String>,
     pub(crate) backend: Option<Box<dyn KeyboardBackend>>,
     pub(crate) backend_error: Option<String>,
     pub(crate) preview_start: Instant,
-    pub(crate) havit_present: bool,
-    pub(crate) havit_scan: Instant,
-    pub(crate) havit_pending: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
-    pub(crate) havit_error: Option<String>,
+    pub(crate) external_connection: Connection,
+    pub(crate) external_scan: Instant,
+    pub(crate) external_pending: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
+    pub(crate) external_error: Option<String>,
     brand: egui::TextureHandle,
 }
 
@@ -142,16 +144,17 @@ impl AppState {
             daemon_pid,
             last_daemon_check: Instant::now(),
             notice: None,
+            saved_lighting: lighting.clone(),
             lighting,
             lighting_path,
             lighting_error,
             backend,
             backend_error,
             preview_start: Instant::now(),
-            havit_present: crate::havit::detected(),
-            havit_scan: Instant::now(),
-            havit_pending: None,
-            havit_error: None,
+            external_connection: external_keyboard::connection(),
+            external_scan: Instant::now(),
+            external_pending: None,
+            external_error: None,
             brand,
         };
         if state.daemon_pid.is_none() {
@@ -172,7 +175,7 @@ impl AppState {
             self.preview_engine = None;
         }
         self.poll_daemon();
-        self.poll_havit();
+        self.poll_external_keyboard();
         self.collect_dropped_files(ui.ctx());
         self.handle_window_keys(ui.ctx());
 
@@ -185,6 +188,21 @@ impl AppState {
             )
             .show(ui, |ui| self.navigation(ui));
 
+        if matches!(self.tab, Tab::Lighting | Tab::Sound) {
+            egui::Panel::top("page-actions")
+                .frame(
+                    egui::Frame::new()
+                        .fill(theme::BG)
+                        .stroke(egui::Stroke::new(1.0, theme::BORDER))
+                        .inner_margin(egui::Margin::symmetric(26, 14)),
+                )
+                .show(ui, |ui| match self.tab {
+                    Tab::Lighting => self.lighting_toolbar(ui),
+                    Tab::Sound => self.sound_toolbar(ui),
+                    _ => {}
+                });
+        }
+
         egui::CentralPanel::no_frame().show(ui, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt(self.tab.title())
@@ -194,8 +212,12 @@ impl AppState {
                         .inner_margin(egui::Margin::symmetric(26, 22))
                         .show(ui, |ui| {
                             ui.set_min_width(ui.available_width());
-                            theme::page_header(ui, self.tab.title());
-                            self.show_notice(ui);
+                            if matches!(self.tab, Tab::Keyboard | Tab::About) {
+                                theme::page_header(ui, self.tab.title());
+                            }
+                            if self.tab != Tab::Lighting {
+                                self.show_notice(ui);
+                            }
                             match self.tab {
                                 Tab::Sound => self.sound_tab(ui),
                                 Tab::Lighting => self.lighting_tab(ui),
@@ -225,8 +247,8 @@ impl AppState {
     }
 
     fn sound_badge(&self) -> (String, egui::Color32) {
-        if let Some(pid) = self.daemon_pid {
-            (format!("soundd · pid {pid}"), theme::OK)
+        if self.daemon_pid.is_some() {
+            ("Arka plan sesi".into(), theme::OK)
         } else if self.engine.is_some() {
             if self.settings.enabled {
                 ("Ses etkin".to_string(), theme::OK)
@@ -236,6 +258,22 @@ impl AppState {
         } else {
             ("Ses kapalı".to_string(), theme::DANGER)
         }
+    }
+
+    fn sound_toolbar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            theme::toolbar_title(ui, "Ses");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let can_preview = self.handle.is_some() || self.daemon_pid.is_some();
+                if ui
+                    .add_enabled(can_preview, theme::primary_button("Sesi dene"))
+                    .on_disabled_hover_text("Ses çıkışı hazır olduğunda önizleme çalınabilir.")
+                    .clicked()
+                {
+                    self.preview_sound();
+                }
+            });
+        });
     }
 
     fn sound_tab(&mut self, ui: &mut egui::Ui) {
@@ -264,11 +302,6 @@ impl AppState {
                         .show_value(true)
                         .suffix("%"),
                 );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Sesi dene").clicked() {
-                        self.preview_sound();
-                    }
-                });
             });
             ui.add_space(4.0);
             ui.checkbox(
@@ -770,7 +803,7 @@ impl AppState {
         self.notice = Some((text.into(), Instant::now()));
     }
 
-    fn show_notice(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn show_notice(&mut self, ui: &mut egui::Ui) {
         let Some((text, stamp)) = &self.notice else {
             return;
         };

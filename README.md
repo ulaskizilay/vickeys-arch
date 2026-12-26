@@ -133,19 +133,22 @@ systemctl --user enable --now vickeys-sound
 
 The daemon reads `~/.config/vickeys/sound.toml`, hot-reloads pack/volume/enable changes within a second, and publishes its PID to `$XDG_RUNTIME_DIR/vickeys-soundd.pid`. `vickeys-ui` detects the daemon and disables its own playback to avoid doubled clicks. Output-device and excluded-keyboard changes require restarting the service.
 
-### Havit RGB sync
+### External keyboard RGB sync
 
-Connect the verified wired Havit keyboard (USB `3151:502d`, controller ID `2418`, USB revision
-`0303`) and choose **Havit ile senkronla** under **Aydınlatma**. Vickeys saves the laptop profile
-and copies its effect, brightness and color to the closest Havit firmware mode. Four-zone and
-multi-color palettes use one combined color on the Havit. Each keyboard runs its animation
-independently at the closest available speed.
+In **Aydınlatma**, choose **Tek renk**, select a color from the connected keyboard’s palette,
+and click **Harici klavyeyle eşitle** in the top bar. Vickeys applies the chosen static color
+to the laptop and to the external keyboard. The external palette contains red, green, blue,
+and white. The laptop's other colors and effects remain available in its lighting editor.
 
-The Arch package ships a udev rule for the Havit vendor control interface. Reconnect the keyboard
-after installing the rule. On a source install, copy `udev/71-vickeys-havit.rules` into
-`/etc/udev/rules.d/`, reload the rules and reconnect. The Havit RGB rule grants access to the
-active local session and is independent of the key-sound input permission. Vickeys checks the
-controller ID before writing LED settings because several keyboards share the USB ID.
+- Verified wired RGB controller: USB `3151:502d`, controller ID `2418`, USB revision `0303`.
+  The same USB ID can identify different controllers. Vickeys checks the controller ID before
+  writing and reads the LED settings back after applying the color.
+- The Arch package includes a udev rule for the verified USB control interface. For a source
+  install, copy `udev/71-vickeys-external-rgb.rules` into `/etc/udev/rules.d/`, reload the rules
+  and reconnect the keyboard. This grants the active local session access to the RGB interface.
+
+The wired backend uses the documented [RY5088 static LED mode](https://github.com/echtzeit-solutions/monsgeek-akko-linux/blob/master/docs/PROTOCOL.md#51-led-parameters-0x87--0x07).
+The four palette colors were written and read back on controller `2418`.
 
 ### Sound packs
 

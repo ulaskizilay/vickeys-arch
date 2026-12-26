@@ -1,17 +1,26 @@
-//! Wired RGB control for the verified Havit board (3151:502d, device ID 2418).
+//! Static lighting for wired RY5088 controllers with verified device IDs.
 //! The USB ID is shared by several brands. Check the HID interface and query
 //! the device's own ID before sending any LED settings.
+use super::{Connection, StaticColor};
 use std::fs::{self, File};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
-use vickeys_core::{EffectSpec, ProfileConfig, Rgb, WaveDirection};
 
 const HID_ROOT: &str = "/sys/bus/hid/devices";
 const DEVICE_PREFIX: &str = "0003:3151:502D.";
-const DEVICE_ID: u32 = 2418;
+// USB IDs can also identify incompatible boards. Only enable confirmed controller IDs.
+const SUPPORTED_CONTROLLER_IDS: &[u32] = &[2418];
+const VERIFIED_COLORS: &[StaticColor] = &[
+    StaticColor::Red,
+    StaticColor::Green,
+    StaticColor::Blue,
+    StaticColor::White,
+];
+const STATIC_MODE: u8 = 1;
+const SOLID_COLOR_OPTION: u8 = 7;
 const REPORT_DESCRIPTOR: [u8; 20] = [
     0x06, 0xff, 0xff, 0x09, 0x02, 0xa1, 0x01, 0x09, 0x02, 0x15, 0x80, 0x25, 0x7f, 0x95, 0x40, 0x75,
     0x08, 0xb1, 0x02, 0xc0,
@@ -24,42 +33,52 @@ const GET_DEVICE_ID: u8 = 0x8f;
 const GET_LIGHTING: u8 = 0x87;
 const SET_LIGHTING: u8 = 0x07;
 
-pub(crate) fn detected() -> bool {
-    candidates().is_ok_and(|paths| !paths.is_empty())
+pub(super) fn connection() -> Connection {
+    let Ok(paths) = candidates() else {
+        return Connection::Disconnected;
+    };
+    match paths.as_slice() {
+        [] => Connection::Disconnected,
+        [path] if open(path).is_ok() => Connection::Ready(VERIFIED_COLORS),
+        [_] => Connection::NeedsPermission,
+        _ => Connection::Multiple,
+    }
 }
 
-pub(crate) fn apply(profile: &ProfileConfig) -> Result<(), String> {
+pub(super) fn apply_static(color: StaticColor, brightness: u8) -> Result<(), String> {
+    if !VERIFIED_COLORS.contains(&color) {
+        return Err("Seçilen renk bu RGB denetleyicisinde desteklenmiyor.".to_string());
+    }
     let paths = candidates().map_err(|error| error.to_string())?;
     let path = match paths.as_slice() {
-        [] => return Err("Uyumlu Havit USB arayüzü bulunamadı.".to_string()),
+        [] => return Err("Uyumlu harici klavye bulunamadı.".to_string()),
         [path] => path,
         _ => {
             return Err(
-                "Birden çok uyumlu USB arayüzü bulundu. Diğer klavyeleri çıkarın.".to_string(),
+                "Birden fazla harici klavye aynı denetim arayüzünü kullanıyor. Eşitlemek istediğiniz klavyeyi bağlı bırakın.".to_string(),
             )
         }
     };
-    let device = fs::OpenOptions::new().read(true).write(true).open(path)
-        .map_err(|error| {
+    let device = open(path).map_err(|error| {
             if error.kind() == io::ErrorKind::PermissionDenied {
-                format!("{} için RGB izni gerekiyor. Vickeys udev kuralını kurup klavyeyi yeniden takın.", path.display())
+                "Harici klavye için RGB izni gerekiyor. Klavyeyi yeniden bağlayın ve erişim kuralını kontrol edin.".to_string()
             } else {
-                format!("{} açılamadı. {error}", path.display())
+                format!("Harici klavyenin RGB arayüzü açılamadı. {error}")
             }
         })?;
     device
         .try_lock()
-        .map_err(|error| format!("Havit RGB arayüzü meşgul. {error}"))?;
+        .map_err(|error| format!("Harici klavyenin RGB arayüzü meşgul. {error}"))?;
     let id = query(&device, GET_DEVICE_ID).map_err(|error| error.to_string())?;
     let id = u32::from_le_bytes(id[2..6].try_into().expect("four-byte device ID"));
-    if id != DEVICE_ID {
+    if !SUPPORTED_CONTROLLER_IDS.contains(&id) {
         return Err(format!(
-            "Bu USB kimliği başka bir klavyeye ait. Aygıt kodu {id}."
+            "Bu harici klavyenin RGB denetleyicisi desteklenmiyor (kimlik {id})."
         ));
     }
 
     let previous = query(&device, GET_LIGHTING).map_err(|error| error.to_string())?;
-    let desired = lighting_fields(profile);
+    let desired = lighting_fields(color, brightness, previous[3]);
     if previous[2..9] == desired {
         return Ok(());
     }
@@ -69,13 +88,23 @@ pub(crate) fn apply(profile: &ProfileConfig) -> Result<(), String> {
     match query(&device, GET_LIGHTING) {
         Ok(actual) if actual[2..9] == desired => Ok(()),
         verification => {
-            let restore = send(&device, &report(SET_LIGHTING, &previous[2..9], 8));
+            let restore = send(&device, &report(SET_LIGHTING, &previous[2..9], 8)).and_then(|_| {
+                thread::sleep(Duration::from_millis(100));
+                let restored = query(&device, GET_LIGHTING)?;
+                if restored[2..9] == previous[2..9] {
+                    Ok(())
+                } else {
+                    Err(io::Error::other(
+                        "Klavye önceki aydınlatma ayarını doğrulamadı.",
+                    ))
+                }
+            });
             let detail = match verification {
-                Ok(_) => "Klavyenin bildirdiği ayarlar gönderilen değerlerle eşleşmedi.".into(),
+                Ok(_) => "Harici klavye seçilen rengi doğrulamadı.".into(),
                 Err(error) => error.to_string(),
             };
             match restore {
-                Ok(()) => Err(detail),
+                Ok(()) => Err(format!("{detail} Önceki renk geri yüklendi.")),
                 Err(error) => Err(format!(
                     "{detail} Önceki LED ayarı geri yüklenemedi. {error}"
                 )),
@@ -110,63 +139,22 @@ fn candidates() -> io::Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-fn lighting_fields(profile: &ProfileConfig) -> [u8; 7] {
-    let (mode, speed, options, color) = match &profile.effect {
-        EffectSpec::Off => (0, 0.0, 7, Rgb::BLACK),
-        EffectSpec::Solid { color } => (1, 1.0, 7, *color),
-        EffectSpec::Zones { colors } => (1, 1.0, 7, mean(colors)),
-        EffectSpec::Wave {
-            colors,
-            speed,
-            direction,
-        } => {
-            let options = if *direction == WaveDirection::RightToLeft {
-                0x17
-            } else {
-                7
-            };
-            (4, *speed, options, mean(colors))
-        }
-        EffectSpec::Radial {
-            inner,
-            outer,
-            speed,
-            outward,
-        } => {
-            let options = if *outward { 7 } else { 0x17 };
-            (15, *speed, options, mean(&[*inner, *outer]))
-        }
-        EffectSpec::Breathing {
-            primary,
-            secondary,
-            speed,
-        } => (
-            2,
-            *speed,
-            7,
-            secondary.map_or(*primary, |color| mean(&[*primary, color])),
-        ),
-        EffectSpec::Spectrum { speed } => (16, *speed, 8, Rgb::WHITE),
-    };
-    let brightness = u8::try_from((u16::from(profile.brightness.min(100)) * 4).div_ceil(100))
-        .expect("brightness in 0..=4");
-    let speed = 4 - speed.clamp(0.0, 4.0).round() as u8;
-    [mode, speed, brightness, options, color.r, color.g, color.b]
+fn open(path: &Path) -> io::Result<File> {
+    fs::OpenOptions::new().read(true).write(true).open(path)
 }
 
-fn mean(colors: &[Rgb]) -> Rgb {
-    if colors.is_empty() {
-        return Rgb::BLACK;
-    }
-    let mut channels = [0u64; 3];
-    for color in colors {
-        channels[0] += u64::from(color.r);
-        channels[1] += u64::from(color.g);
-        channels[2] += u64::from(color.b);
-    }
-    let count = colors.len() as u64;
-    let [r, g, b] = channels.map(|sum| (sum / count) as u8);
-    Rgb::new(r, g, b)
+fn lighting_fields(color: StaticColor, brightness: u8, speed: u8) -> [u8; 7] {
+    let brightness = (u16::from(brightness.min(100)) * 4).div_ceil(100) as u8;
+    let rgb = color.rgb();
+    [
+        STATIC_MODE,
+        speed,
+        brightness,
+        SOLID_COLOR_OPTION,
+        rgb.r,
+        rgb.g,
+        rgb.b,
+    ]
 }
 
 fn report(command: u8, fields: &[u8], checksum_index: usize) -> [u8; REPORT_SIZE] {
@@ -190,7 +178,7 @@ fn send(device: &File, packet: &[u8; REPORT_SIZE]) -> io::Result<()> {
     if result as usize != REPORT_SIZE {
         return Err(io::Error::new(
             io::ErrorKind::WriteZero,
-            "Havit LED paketi eksik yazıldı.",
+            "Harici klavye LED paketini eksik aldı.",
         ));
     }
     Ok(())
@@ -212,7 +200,7 @@ fn query(device: &File, command: u8) -> io::Result<[u8; REPORT_SIZE]> {
     }
     Err(io::Error::new(
         io::ErrorKind::TimedOut,
-        "Havit RGB arayüzünden yanıt alınamadı.",
+        "Harici klavyenin RGB arayüzünden yanıt alınamadı.",
     ))
 }
 
@@ -229,19 +217,14 @@ mod tests {
     }
 
     #[test]
-    fn maps_four_zone_colors_and_brightness_to_supported_hardware_values() {
-        let profile = ProfileConfig {
-            brightness: 50,
-            effect: EffectSpec::Zones {
-                colors: [
-                    Rgb::new(100, 0, 0),
-                    Rgb::BLACK,
-                    Rgb::new(0, 200, 0),
-                    Rgb::new(0, 0, 40),
-                ],
-            },
-            ..ProfileConfig::default()
-        };
-        assert_eq!(lighting_fields(&profile), [1, 3, 2, 7, 25, 50, 10]);
+    fn only_emits_static_mode_and_keeps_device_speed() {
+        assert_eq!(
+            lighting_fields(StaticColor::Red, 50, 2),
+            [1, 2, 2, 7, 255, 0, 0]
+        );
+        assert_eq!(
+            lighting_fields(StaticColor::White, 100, 3),
+            [1, 3, 4, 7, 255, 255, 255]
+        );
     }
 }

@@ -123,6 +123,10 @@ pub fn page_header(ui: &mut Ui, title: &str) {
     ui.add_space(16.0);
 }
 
+pub fn toolbar_title(ui: &mut Ui, title: &str) {
+    ui.label(RichText::new(title).size(26.0).strong().color(TEXT));
+}
+
 pub fn primary_button(text: &str) -> egui::Button<'_> {
     egui::Button::new(RichText::new(text).color(BG).strong()).fill(ACCENT)
 }

@@ -118,11 +118,17 @@ impl AppState {
     pub(crate) fn keyboard_tab(&mut self, ui: &mut egui::Ui) {
         let status = self.listener.as_ref().map(|listener| listener.status());
 
+        theme::card(ui, |ui| {
+            theme::card_title(ui, "Tuş önizlemesi");
+            self.keyboard_visual(ui, None);
+        });
+        ui.add_space(14.0);
+
         if self.daemon_pid.is_some() {
             ui.horizontal_wrapped(|ui| {
                 theme::pill(ui, "vickeys-soundd etkin", theme::OK);
                 ui.label(theme::hint(
-                    "Tuşlar servis tarafından okunuyor; bu sekme yalnızca durumu gösterir.",
+                    "Tuş sesi arka plan servisi üzerinden çalınıyor.",
                 ));
             });
             ui.add_space(12.0);
@@ -190,14 +196,6 @@ impl AppState {
                     ));
                 }
             }
-        });
-
-        ui.add_space(14.0);
-        theme::card(ui, |ui| {
-            theme::card_title(ui, "Tuş önizlemesi");
-            ui.label(theme::hint("Bir tuşa bastığınızda önizlemede yanar."));
-            ui.add_space(10.0);
-            self.keyboard_visual(ui, None);
         });
 
         ui.add_space(14.0);
@@ -280,7 +278,11 @@ impl AppState {
             .unwrap_or_default();
         let width = ui.available_width();
         let pitch = ((width - 48.0) / 19.0).min(47.0);
-        let key_height = pitch.clamp(26.0, 40.0);
+        let key_height = if zones.is_some() {
+            (pitch * 0.78).clamp(22.0, 34.0)
+        } else {
+            pitch.clamp(26.0, 40.0)
+        };
         let gap = 4.0;
         let deck_height = (key_height + gap) * ROWS.len() as f32 + 30.0;
         let (area, _) = ui.allocate_exact_size(Vec2::new(width, deck_height), egui::Sense::hover());

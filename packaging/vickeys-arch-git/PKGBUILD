@@ -57,7 +57,7 @@ package_vickeys-arch-git() {
   install -Dm644 systemd/vickeys.service "${pkgdir}/usr/lib/systemd/user/vickeys.service"
   install -Dm644 systemd/vickeys-sound.service "${pkgdir}/usr/lib/systemd/user/vickeys-sound.service"
   install -Dm644 udev/99-vickeys.rules "${pkgdir}/usr/lib/udev/rules.d/99-vickeys.rules"
-  install -Dm644 udev/71-vickeys-havit.rules "${pkgdir}/usr/lib/udev/rules.d/71-vickeys-havit.rules"
+  install -Dm644 udev/71-vickeys-external-rgb.rules "${pkgdir}/usr/lib/udev/rules.d/71-vickeys-external-rgb.rules"
   install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
   install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
 }
