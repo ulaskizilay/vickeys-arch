@@ -39,6 +39,9 @@ jobs:
           cp target/release/vickeys target/release/vickeys-daemon target/release/vickeys-soundd target/release/vickeys-ui dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/
           cp LICENSE README.md CHANGELOG.md dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/
           cp -r dkms systemd udev dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/
+          mkdir -p dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/desktop
+          cp packaging/desktop/*.desktop dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/desktop/
+          cp site/favicon.svg dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/desktop/io.github.ulaskizilay.vickeys.svg
           tar -C dist -czf vickeys-arch-${GITHUB_REF_NAME}-x86_64.tar.gz vickeys-arch-${GITHUB_REF_NAME}-x86_64
           sha256sum vickeys-arch-${GITHUB_REF_NAME}-x86_64.tar.gz > vickeys-arch-${GITHUB_REF_NAME}-x86_64.tar.gz.sha256
 

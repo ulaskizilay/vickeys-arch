@@ -1,13 +1,12 @@
-//! Application state, navigation sidebar, and the sound settings tab.
+//! Application state, navigation, and sound settings.
 
-use crate::lighting::EffectMode;
 use crate::theme;
 use eframe::egui::{self, RichText};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
-use vickeys_core::{discover_backend, KeyboardBackend, ProfileConfig, Rgb, WaveDirection};
+use vickeys_core::{discover_backend, KeyboardBackend, ProfileConfig, Rgb};
 use vickeys_sound::{
     discover_packs, load_pack, output_devices, running_daemon_pid, AudioEngine, ListenerHandle,
     OutputDevice, PackEntry, PlaybackHandle, SoundSettings, KEY_TABLE,
@@ -29,15 +28,6 @@ impl Tab {
             Self::Lighting => "Aydınlatma",
             Self::Keyboard => "Klavye",
             Self::About => "Hakkında",
-        }
-    }
-
-    const fn subtitle(self) -> &'static str {
-        match self {
-            Self::Sound => "Tuş sesleri, ses paketleri ve çıkış aygıtı",
-            Self::Lighting => "4 bölgeli RGB aydınlatma efektleri",
-            Self::Keyboard => "Giriş aygıtları, izinler ve tuş önizlemesi",
-            Self::About => "Sürüm bilgisi, dosya konumları ve bağlantılar",
         }
     }
 }
@@ -76,15 +66,8 @@ pub(crate) struct AppState {
     pub(crate) lighting_error: Option<String>,
     pub(crate) backend: Option<Box<dyn KeyboardBackend>>,
     pub(crate) backend_error: Option<String>,
-    pub(crate) effect_mode: EffectMode,
-    pub(crate) primary: Rgb,
-    pub(crate) secondary: Rgb,
-    pub(crate) zone_colors: [Rgb; 4],
-    pub(crate) speed: f32,
-    pub(crate) direction: WaveDirection,
-    pub(crate) outward: bool,
-    pub(crate) live_preview: bool,
-    pub(crate) preview_start: Option<Instant>,
+    pub(crate) preview_start: Instant,
+    brand: egui::TextureHandle,
 }
 
 impl AppState {
@@ -125,8 +108,17 @@ impl AppState {
         };
 
         let daemon_pid = running_daemon_pid();
+        let icon = eframe::icon_data::from_png_bytes(crate::ICON).expect("valid Vickeys icon");
+        let brand = ctx.load_texture(
+            "vickeys-logo",
+            egui::ColorImage::from_rgba_unmultiplied(
+                [icon.width as usize, icon.height as usize],
+                &icon.rgba,
+            ),
+            egui::TextureOptions::LINEAR,
+        );
         let mut state = Self {
-            tab: Tab::Sound,
+            tab: Tab::Lighting,
             ctx,
             settings,
             settings_path,
@@ -151,17 +143,9 @@ impl AppState {
             lighting_error,
             backend,
             backend_error,
-            effect_mode: EffectMode::Solid,
-            primary: Rgb::new(0, 212, 255),
-            secondary: Rgb::new(120, 40, 255),
-            zone_colors: [Rgb::new(0, 212, 255); 4],
-            speed: 1.0,
-            direction: WaveDirection::LeftToRight,
-            outward: true,
-            live_preview: false,
-            preview_start: None,
+            preview_start: Instant::now(),
+            brand,
         };
-        state.load_editor_from_effect();
         if state.daemon_pid.is_none() {
             state.start_audio();
             state.start_listener();
@@ -183,77 +167,51 @@ impl AppState {
         self.collect_dropped_files(ui.ctx());
         self.handle_window_keys(ui.ctx());
 
-        egui::Panel::left("vickeys-nav")
-            .exact_size(218.0)
-            .resizable(false)
+        egui::Panel::top("vickeys-nav")
             .frame(
                 egui::Frame::new()
                     .fill(theme::PANEL)
-                    .inner_margin(egui::Margin::symmetric(14, 20)),
+                    .stroke(egui::Stroke::new(1.0, theme::BORDER))
+                    .inner_margin(egui::Margin::symmetric(24, 12)),
             )
-            .show(ui, |ui| self.sidebar(ui));
+            .show(ui, |ui| self.navigation(ui));
 
-        egui::CentralPanel::default_margins().show(ui, |ui| {
-            egui::Frame::new()
-                .inner_margin(egui::Margin::symmetric(26, 22))
+        egui::CentralPanel::no_frame().show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt(self.tab.title())
+                .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt(self.tab.title())
-                        .auto_shrink([false, false])
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin::symmetric(26, 22))
                         .show(ui, |ui| {
-                            theme::page_header(ui, self.tab.title(), self.tab.subtitle());
+                            ui.set_min_width(ui.available_width());
+                            theme::page_header(ui, self.tab.title());
+                            self.show_notice(ui);
                             match self.tab {
                                 Tab::Sound => self.sound_tab(ui),
                                 Tab::Lighting => self.lighting_tab(ui),
                                 Tab::Keyboard => self.keyboard_tab(ui),
                                 Tab::About => self.about_tab(ui),
                             }
-                            self.show_notice(ui);
                         });
                 });
         });
     }
 
-    fn sidebar(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("vickeys").size(24.0).strong());
-        ui.label(
-            RichText::new("Klavye denetim paneli")
-                .size(11.5)
-                .color(theme::MUTED),
-        );
-        ui.add_space(22.0);
-
-        if theme::nav_item(ui, "Ses", "Tuş sesleri", self.tab == Tab::Sound).clicked() {
-            self.tab = Tab::Sound;
-        }
-        if theme::nav_item(ui, "Aydınlatma", "RGB efektler", self.tab == Tab::Lighting).clicked() {
-            self.tab = Tab::Lighting;
-        }
-        if theme::nav_item(ui, "Klavye", "Giriş aygıtları", self.tab == Tab::Keyboard).clicked()
-        {
-            self.tab = Tab::Keyboard;
-        }
-        if theme::nav_item(
-            ui,
-            "Hakkında",
-            "Sürüm ve bağlantılar",
-            self.tab == Tab::About,
-        )
-        .clicked()
-        {
-            self.tab = Tab::About;
-        }
-
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-            ui.label(
-                RichText::new(format!("vickeys-ui {}", env!("CARGO_PKG_VERSION")))
-                    .size(10.5)
-                    .color(theme::MUTED.gamma_multiply(0.8)),
-            );
-            ui.add_space(6.0);
-            let (text, color) = self.sound_badge();
-            theme::pill(ui, &text, color);
-            ui.add_space(6.0);
+    fn navigation(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.image((self.brand.id(), egui::vec2(36.0, 36.0)));
+            ui.label(RichText::new("Vickeys").size(22.0).strong());
+            ui.add_space(24.0);
+            for tab in [Tab::Lighting, Tab::Sound, Tab::Keyboard, Tab::About] {
+                if theme::nav_item(ui, tab.title(), self.tab == tab).clicked() {
+                    self.tab = tab;
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (label, color) = self.sound_badge();
+                theme::pill(ui, &label, color);
+            });
         });
     }
 
@@ -694,6 +652,10 @@ impl AppState {
         let Some(key) = KEY_TABLE.iter().find(|key| key.dom == "KeyA") else {
             return;
         };
+        self.preview_key(key);
+    }
+
+    pub(crate) fn preview_key(&mut self, key: &vickeys_sound::keys::KeyInfo) {
         if let Some(handle) = &self.handle {
             handle.preview(key, true);
         } else if self.daemon_pid.is_some() {
@@ -807,8 +769,8 @@ impl AppState {
             self.notice = None;
             return;
         }
-        ui.add_space(12.0);
         theme::pill(ui, text, theme::ACCENT);
+        ui.add_space(12.0);
     }
 
     pub(crate) fn default_color_button(ui: &mut egui::Ui, color: &mut Rgb) -> bool {
@@ -818,11 +780,6 @@ impl AppState {
             *color = Rgb::new(rgb[0], rgb[1], rgb[2]);
         }
         changed
-    }
-
-    pub(crate) fn color_chip(ui: &mut egui::Ui, color: Rgb, size: egui::Vec2) {
-        let color32 = egui::Color32::from_rgb(color.r, color.g, color.b);
-        theme::color_swatch(ui, color32, size);
     }
 }
 

@@ -14,17 +14,23 @@ use app::AppState;
 use eframe::egui;
 use std::time::Duration;
 
+const APP_ID: &str = "io.github.ulaskizilay.vickeys";
+const ICON: &[u8] = include_bytes!("../assets/vickeys.png");
+
 fn main() -> eframe::Result {
+    let icon = eframe::icon_data::from_png_bytes(ICON).expect("valid embedded Vickeys icon");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1_000.0, 720.0])
-            .with_min_inner_size([820.0, 600.0])
-            .with_title("vickeys"),
+            .with_inner_size([1_100.0, 820.0])
+            .with_min_inner_size([760.0, 590.0])
+            .with_title("Vickeys")
+            .with_app_id(APP_ID)
+            .with_icon(icon),
         ..Default::default()
     };
 
     eframe::run_native(
-        "vickeys",
+        APP_ID,
         options,
         Box::new(|cc| {
             theme::install(&cc.egui_ctx);

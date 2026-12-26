@@ -4,11 +4,29 @@ use crate::app::AppState;
 use crate::theme;
 use eframe::egui::{self, Align2, CornerRadius, FontId, Pos2, Rect, RichText, Stroke, Vec2};
 use std::collections::HashSet;
+use vickeys_core::{Rgb, ZoneColors};
 use vickeys_sound::KEY_TABLE;
 
 /// One key cell: DOM code and relative width.
 const ROWS: &[&[(&str, f32)]] = &[
     &[
+        ("Escape", 1.2),
+        ("F1", 1.0),
+        ("F2", 1.0),
+        ("F3", 1.0),
+        ("F4", 1.0),
+        ("F5", 1.0),
+        ("F6", 1.0),
+        ("F7", 1.0),
+        ("F8", 1.0),
+        ("F9", 1.0),
+        ("F10", 1.0),
+        ("F11", 1.0),
+        ("F12", 1.0),
+        ("Delete", 1.8),
+    ],
+    &[
+        ("Backquote", 1.0),
         ("Digit1", 1.0),
         ("Digit2", 1.0),
         ("Digit3", 1.0),
@@ -37,7 +55,7 @@ const ROWS: &[&[(&str, f32)]] = &[
         ("KeyP", 1.0),
         ("BracketLeft", 1.0),
         ("BracketRight", 1.0),
-        ("Backslash", 1.5),
+        ("Backslash", 1.8),
     ],
     &[
         ("CapsLock", 1.8),
@@ -75,7 +93,25 @@ const ROWS: &[&[(&str, f32)]] = &[
         ("Space", 6.0),
         ("AltRight", 1.2),
         ("ControlRight", 1.4),
+        ("ArrowLeft", 0.85),
+        ("ArrowUp", 0.85),
+        ("ArrowDown", 0.85),
+        ("ArrowRight", 0.85),
     ],
+];
+
+const NUMPAD: &[&[&str]] = &[
+    &["Home", "End", "PageUp", "PageDown"],
+    &[
+        "NumLock",
+        "NumpadDivide",
+        "NumpadMultiply",
+        "NumpadSubtract",
+    ],
+    &["Numpad7", "Numpad8", "Numpad9", "NumpadAdd"],
+    &["Numpad4", "Numpad5", "Numpad6", "NumpadAdd"],
+    &["Numpad1", "Numpad2", "Numpad3", "NumpadEnter"],
+    &["Numpad0", "Numpad0", "NumpadDecimal", "NumpadEnter"],
 ];
 
 impl AppState {
@@ -161,7 +197,7 @@ impl AppState {
             theme::card_title(ui, "Tuş önizlemesi");
             ui.label(theme::hint("Bir tuşa bastığınızda önizlemede yanar."));
             ui.add_space(10.0);
-            self.keyboard_visual(ui);
+            self.keyboard_visual(ui, None);
         });
 
         ui.add_space(14.0);
@@ -236,58 +272,157 @@ impl AppState {
         });
     }
 
-    fn keyboard_visual(&self, ui: &mut egui::Ui) {
+    pub(crate) fn keyboard_visual(&mut self, ui: &mut egui::Ui, zones: Option<ZoneColors>) {
         let active: HashSet<&str> = self
             .pressed
             .lock()
             .map(|map| map.keys().copied().collect())
             .unwrap_or_default();
-
-        let width = ui.available_width().max(360.0);
-        let key_height = 34.0;
-        let gap = 5.0;
-        let total_height = ROWS.len() as f32 * (key_height + gap);
-        let (rect, _) =
-            ui.allocate_exact_size(Vec2::new(width, total_height), egui::Sense::hover());
+        let width = ui.available_width();
+        let pitch = ((width - 48.0) / 19.0).min(47.0);
+        let key_height = pitch.clamp(26.0, 40.0);
+        let gap = 4.0;
+        let deck_height = (key_height + gap) * ROWS.len() as f32 + 30.0;
+        let (area, _) = ui.allocate_exact_size(Vec2::new(width, deck_height), egui::Sense::hover());
+        let deck_width = 19.0 * pitch + 34.0;
+        let deck = Rect::from_center_size(area.center(), Vec2::new(deck_width, deck_height - 4.0));
         let painter = ui.painter();
-        let mut y = rect.top();
+        painter.rect_filled(
+            deck.translate(egui::vec2(0.0, 4.0)),
+            14,
+            egui::Color32::from_rgb(8, 8, 15),
+        );
+        painter.rect_filled(deck, 14, egui::Color32::from_rgb(19, 20, 32));
+        painter.rect_stroke(
+            deck,
+            14,
+            Stroke::new(1.0, theme::BORDER),
+            egui::StrokeKind::Inside,
+        );
 
-        for row in ROWS {
-            let units: f32 = row.iter().map(|cell| cell.1).sum();
-            let gaps = gap * (row.len().saturating_sub(1)) as f32;
-            let unit_width = (rect.width() - gaps) / units.max(1.0);
-            let mut x = rect.left();
+        let mut clicked = None;
+        for (index, (row, numpad)) in ROWS.iter().zip(NUMPAD).enumerate() {
+            let y = deck.top() + 12.0 + index as f32 * (key_height + gap);
+            let main_width = pitch * 14.7;
+            let units = row.iter().map(|(_, weight)| weight).sum::<f32>();
+            let mut x = deck.left() + 15.0;
             for (dom, weight) in *row {
-                let size = Vec2::new(unit_width * weight, key_height);
-                let cell = Rect::from_min_size(Pos2::new(x, y), size);
-                let pressed = active.contains(dom);
-                let (fill, border, text) = if pressed {
-                    (theme::ACCENT, theme::ACCENT, theme::BG)
+                let key_width = main_width * weight / units;
+                let middle = x + key_width * 0.5 - deck.left() - 15.0;
+                let zone = if ["KeyW", "KeyA", "KeyS", "KeyD"].contains(dom) {
+                    3
+                } else if middle < main_width * 0.33 {
+                    0
+                } else if middle < main_width * 0.68 {
+                    1
                 } else {
-                    (theme::CARD_RAISED, theme::BORDER, theme::MUTED)
+                    2
                 };
-                painter.rect_filled(cell, CornerRadius::same(6), fill);
-                painter.rect_stroke(
+                let cell =
+                    Rect::from_min_size(Pos2::new(x, y), Vec2::new(key_width - gap, key_height));
+                if draw_key(
+                    ui,
                     cell,
-                    CornerRadius::same(6),
-                    Stroke::new(1.0, border),
-                    egui::StrokeKind::Inside,
-                );
-                painter.text(
-                    cell.center(),
-                    Align2::CENTER_CENTER,
-                    label_for(dom),
-                    FontId::proportional(10.5),
-                    text,
-                );
-                x += size.x + gap;
+                    dom,
+                    zones.and_then(|colors| colors.get(zone).ok()),
+                    active.contains(dom),
+                ) {
+                    clicked = Some(*dom);
+                }
+                x += key_width;
             }
-            y += key_height + gap;
+            let numpad_x = deck.left() + 15.0 + 15.0 * pitch;
+            for (column, dom) in numpad.iter().enumerate() {
+                if (index == 3 && column == 3) || (index == 5 && matches!(column, 1 | 3)) {
+                    continue;
+                }
+                let wide = index == 5 && column == 0;
+                let tall = matches!(index, 2 | 4) && column == 3;
+                let cell = Rect::from_min_size(
+                    Pos2::new(numpad_x + column as f32 * pitch, y),
+                    Vec2::new(
+                        if wide { pitch * 2.0 - gap } else { pitch - gap },
+                        if tall {
+                            key_height * 2.0 + gap
+                        } else {
+                            key_height
+                        },
+                    ),
+                );
+                if draw_key(
+                    ui,
+                    cell,
+                    dom,
+                    zones.and_then(|colors| colors.get(2).ok()),
+                    active.contains(dom),
+                ) {
+                    clicked = Some(*dom);
+                }
+            }
+        }
+        if let Some(dom) = clicked {
+            if let Ok(mut keys) = self.pressed.lock() {
+                keys.insert(dom, std::time::Instant::now());
+            }
+            if let Some(key) = KEY_TABLE.iter().find(|key| key.dom == dom) {
+                self.preview_key(key);
+            }
+            ui.ctx().request_repaint();
         }
     }
 }
 
+fn draw_key(ui: &egui::Ui, cell: Rect, dom: &str, color: Option<Rgb>, pressed: bool) -> bool {
+    use egui::{Color32, StrokeKind};
+    let response = ui.interact(cell, ui.scope_id().with(dom), egui::Sense::click());
+    let base = Color32::from_rgb(27, 29, 45);
+    let accent = color
+        .filter(|color| *color != Rgb::BLACK)
+        .map(|rgb| Color32::from_rgb(rgb.r, rgb.g, rgb.b));
+    let painter = ui.painter();
+    let border = accent.map_or(theme::BORDER, |color| {
+        theme::BORDER.lerp_to_gamma(color, 0.40)
+    });
+    painter.rect_filled(cell, CornerRadius::same(5), Color32::from_rgb(8, 9, 16));
+    let cap = Rect::from_min_max(cell.min, cell.max - egui::vec2(0.0, 3.0));
+    let fill = if pressed {
+        theme::ACCENT
+    } else if response.hovered() {
+        theme::CARD_HOVER
+    } else {
+        accent.map_or(base, |color| base.lerp_to_gamma(color, 0.20))
+    };
+    painter.rect_filled(cap, CornerRadius::same(5), fill);
+    painter.rect_stroke(
+        cap,
+        CornerRadius::same(5),
+        Stroke::new(1.0, border),
+        StrokeKind::Inside,
+    );
+    let label = label_for(dom);
+    let size = if label.chars().count() > 5 { 9.0 } else { 11.0 };
+    painter.text(
+        cap.center(),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional(size),
+        if pressed { theme::BG } else { theme::TEXT },
+    );
+    response.clicked()
+}
+
 fn label_for(dom: &str) -> &str {
+    match dom {
+        "Backspace" => return "⌫",
+        "ArrowLeft" => return "←",
+        "ArrowRight" => return "→",
+        "ArrowUp" => return "↑",
+        "ArrowDown" => return "↓",
+        "PageUp" => return "PgUp",
+        "PageDown" => return "PgDn",
+        "Backquote" => return "`",
+        _ => {}
+    }
     KEY_TABLE
         .iter()
         .find(|key| key.dom == dom)

@@ -60,15 +60,28 @@ impl<B: KeyboardBackend> DaemonLoop<B> {
 
 /// Runs the blocking animation daemon using the discovered hardware backend.
 pub fn run_daemon(config_path: &Path) -> Result<(), String> {
+    let _lock = ProfileConfig::try_lock_hardware()
+        .map_err(|e| e.to_string())?
+        .ok_or("an RGB writer is already active")?;
     let backend = discover_backend().map_err(|e| e.to_string())?;
     let initial = ProfileConfig::load_or_default(config_path).map_err(|e| e.to_string())?;
     let mut last_mtime = file_mtime(config_path);
     let mut loop_state = DaemonLoop::new(BoxedBackend(backend), initial);
     let mut checks = 0u32;
+    let mut last_write_error = None;
 
     loop {
-        if let Err(err) = loop_state.tick(Instant::now()) {
-            eprintln!("vickeys-daemon write error: {err}");
+        let now = Instant::now();
+        if last_write_error
+            .is_none_or(|started: Instant| started.elapsed() >= Duration::from_secs(1))
+        {
+            match loop_state.tick(now) {
+                Ok(_) => last_write_error = None,
+                Err(error) => {
+                    eprintln!("vickeys-daemon write error: {error}");
+                    last_write_error = Some(now);
+                }
+            }
         }
 
         checks = checks.wrapping_add(1);
@@ -76,8 +89,9 @@ pub fn run_daemon(config_path: &Path) -> Result<(), String> {
             let current_mtime = file_mtime(config_path);
             if current_mtime != last_mtime {
                 last_mtime = current_mtime;
-                if let Ok(reloaded) = ProfileConfig::load_or_default(config_path) {
-                    loop_state.update_config(reloaded);
+                match ProfileConfig::load_or_default(config_path) {
+                    Ok(reloaded) => loop_state.update_config(reloaded),
+                    Err(error) => eprintln!("vickeys-daemon: keeping previous profile ({error})"),
                 }
             }
         }

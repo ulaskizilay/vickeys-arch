@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -76,7 +76,7 @@ impl SoundSettings {
         }
     }
 
-    /// Saves settings to `path`, creating parent directories as needed.
+    /// Atomically saves settings to `path`, creating parent directories as needed.
     pub fn save(&self, path: &Path) -> Result<(), SettingsError> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|source| SettingsError::Write {
@@ -85,10 +85,20 @@ impl SoundSettings {
             })?;
         }
         let body = toml::to_string_pretty(&self.clone().normalized())?;
-        fs::write(path, body).map_err(|source| SettingsError::Write {
+        let map_error = |source| SettingsError::Write {
             path: path.to_path_buf(),
             source,
-        })
+        };
+        let parent = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let mut pending = tempfile::NamedTempFile::new_in(parent).map_err(map_error)?;
+        pending.write_all(body.as_bytes()).map_err(map_error)?;
+        pending
+            .persist(path)
+            .map_err(|error| map_error(error.error))?;
+        Ok(())
     }
 }
 

@@ -1,74 +1,161 @@
-//! Lighting tab: editor for the persisted 4-zone effect and hardware preview.
+//! Interactive preview and editor for the four-zone lighting profile.
 
 use crate::app::AppState;
 use crate::theme;
 use eframe::egui::{self, RichText};
 use std::time::{Duration, Instant};
-use vickeys_core::{discover_backend, EffectEngine, EffectSpec, Rgb, WaveDirection};
+use vickeys_core::{discover_backend, EffectEngine, EffectSpec, ProfileConfig, Rgb, WaveDirection};
 
-/// Effect families exposed in the editor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum EffectMode {
-    Solid,
-    Zones,
-    Wave,
-    Radial,
-    Breathing,
-    Spectrum,
-}
+const MINT: Rgb = Rgb::new(100, 229, 216);
+const VIOLET: Rgb = Rgb::new(158, 123, 255);
+const ROSE: Rgb = Rgb::new(255, 121, 182);
+const BLUE: Rgb = Rgb::new(105, 177, 255);
 
-impl EffectMode {
-    const ALL: [Self; 6] = [
-        Self::Solid,
-        Self::Zones,
-        Self::Wave,
-        Self::Radial,
-        Self::Breathing,
-        Self::Spectrum,
-    ];
+type EffectPreset = (&'static str, fn() -> EffectSpec);
 
-    const fn label(self) -> &'static str {
-        match self {
-            Self::Solid => "Tek renk",
-            Self::Zones => "Bölge renkleri",
-            Self::Wave => "Dalga",
-            Self::Radial => "Radyal",
-            Self::Breathing => "Nefes",
-            Self::Spectrum => "Gökkuşağı",
-        }
-    }
-}
+const EFFECTS: [EffectPreset; 7] = [
+    ("Tek renk", || EffectSpec::Solid { color: VIOLET }),
+    ("Bölge renkleri", || EffectSpec::Zones {
+        colors: [VIOLET, BLUE, ROSE, MINT],
+    }),
+    ("Dalga", || EffectSpec::Wave {
+        colors: vec![VIOLET, BLUE, MINT, ROSE],
+        speed: 1.0,
+        direction: WaveDirection::LeftToRight,
+    }),
+    ("Radyal", || EffectSpec::Radial {
+        inner: MINT,
+        outer: VIOLET,
+        speed: 1.0,
+        outward: true,
+    }),
+    ("Nefes", || EffectSpec::Breathing {
+        primary: VIOLET,
+        secondary: None,
+        speed: 1.0,
+    }),
+    ("Gökkuşağı", || EffectSpec::Spectrum { speed: 1.0 }),
+    ("Kapalı", || EffectSpec::Off),
+];
 
 impl AppState {
-    /// Copies the persisted effect into the editor fields.
-    pub(crate) fn load_editor_from_effect(&mut self) {
-        let effect = self.lighting.effect.clone();
-        self.settings_speed_from(&effect);
-        match effect {
-            EffectSpec::Off => {
-                self.effect_mode = EffectMode::Solid;
+    pub(crate) fn lighting_tab(&mut self, ui: &mut egui::Ui) {
+        self.lighting_preview(ui);
+        ui.add_space(14.0);
+        ui.columns(2, |columns| {
+            theme::card(&mut columns[0], |ui| self.effect_editor(ui));
+            theme::card(&mut columns[1], |ui| self.light_settings(ui));
+        });
+    }
+
+    fn lighting_preview(&mut self, ui: &mut egui::Ui) {
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    theme::card_title(ui, "Klavye önizlemesi");
+                    ui.label(theme::hint("HP Victus / OMEN · 4 RGB bölgesi"));
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if self.backend.is_some() {
+                        theme::pill(ui, "RGB erişimi var", theme::OK);
+                    } else {
+                        if ui.small_button("Yeniden dene").clicked() {
+                            match discover_backend() {
+                                Ok(backend) => {
+                                    self.backend = Some(backend);
+                                    self.backend_error = None;
+                                }
+                                Err(error) => self.backend_error = Some(error.to_string()),
+                            }
+                        }
+                        theme::pill(ui, "RGB erişimi yok", theme::WARN);
+                    }
+                });
+            });
+            let effect = &self.lighting.effect;
+            let animated = EffectEngine::is_animated(effect);
+            let zones = EffectEngine::sample(
+                effect,
+                self.preview_start.elapsed().as_secs_f32(),
+                self.lighting.brightness,
+            );
+            ui.add_space(4.0);
+            self.keyboard_visual(ui, Some(zones));
+            ui.horizontal_wrapped(|ui| {
+                for (index, label) in ["Sol", "Orta", "Sağ", "WASD"].iter().enumerate() {
+                    let color = zones.get(index).unwrap_or(Rgb::BLACK);
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+                    ui.painter().circle_filled(
+                        rect.center(),
+                        4.0,
+                        egui::Color32::from_rgb(color.r, color.g, color.b),
+                    );
+                    ui.label(theme::hint(*label));
+                    ui.add_space(14.0);
+                }
+            });
+            if let Some(error) = &self.backend_error {
+                ui.colored_label(theme::WARN, error);
             }
-            EffectSpec::Solid { color } => {
-                self.effect_mode = EffectMode::Solid;
-                self.primary = color;
+            if animated {
+                ui.ctx().request_repaint_after(Duration::from_millis(33));
             }
+        });
+    }
+
+    fn effect_editor(&mut self, ui: &mut egui::Ui) {
+        theme::card_title(ui, "Efekt");
+        ui.horizontal_wrapped(|ui| {
+            for (label, initial) in EFFECTS {
+                let candidate = initial();
+                let selected = std::mem::discriminant(&candidate)
+                    == std::mem::discriminant(&self.lighting.effect);
+                if ui
+                    .add(egui::Button::new(label).selected(selected))
+                    .clicked()
+                    && !selected
+                {
+                    self.lighting.effect = candidate;
+                    self.preview_start = Instant::now();
+                }
+            }
+        });
+        ui.add_space(4.0);
+        match &mut self.lighting.effect {
+            EffectSpec::Off => {}
+            EffectSpec::Solid { color } => color_row(ui, "Renk", color),
             EffectSpec::Zones { colors } => {
-                self.effect_mode = EffectMode::Zones;
-                self.zone_colors = colors;
+                for (name, color) in ["Sol", "Orta", "Sağ", "WASD"].into_iter().zip(colors) {
+                    color_row(ui, name, color);
+                }
             }
             EffectSpec::Wave {
                 colors,
                 speed,
                 direction,
             } => {
-                self.effect_mode = EffectMode::Wave;
-                self.speed = speed;
-                self.direction = direction;
-                if let Some(first) = colors.first() {
-                    self.primary = *first;
+                ui.horizontal(|ui| {
+                    ui.selectable_value(direction, WaveDirection::LeftToRight, "Soldan sağa");
+                    ui.selectable_value(direction, WaveDirection::RightToLeft, "Sağdan sola");
+                });
+                speed_slider(ui, speed);
+                let mut remove = None;
+                for (index, color) in colors.iter_mut().enumerate() {
+                    ui.push_id(index, |ui| {
+                        ui.horizontal(|ui| {
+                            color_row(ui, &format!("Renk {}", index + 1), color);
+                            if ui.small_button("Sil").clicked() {
+                                remove = Some(index);
+                            }
+                        })
+                    });
                 }
-                if let Some(second) = colors.get(1) {
-                    self.secondary = *second;
+                if let Some(index) = remove {
+                    colors.remove(index);
+                }
+                if ui.small_button("+ Renk ekle").clicked() {
+                    colors.push(VIOLET);
                 }
             }
             EffectSpec::Radial {
@@ -77,317 +164,95 @@ impl AppState {
                 speed,
                 outward,
             } => {
-                self.effect_mode = EffectMode::Radial;
-                self.primary = inner;
-                self.secondary = outer;
-                self.speed = speed;
-                self.outward = outward;
+                color_row(ui, "Merkez", inner);
+                color_row(ui, "Kenar", outer);
+                speed_slider(ui, speed);
+                ui.checkbox(outward, "Merkezden dışa");
             }
             EffectSpec::Breathing {
                 primary,
                 secondary,
                 speed,
             } => {
-                self.effect_mode = EffectMode::Breathing;
-                self.primary = primary;
-                self.secondary = secondary.unwrap_or(primary);
-                self.speed = speed;
+                color_row(ui, "Birincil renk", primary);
+                let mut two_colors = secondary.is_some();
+                if ui.checkbox(&mut two_colors, "İkinci renk").changed() {
+                    *secondary = two_colors.then_some(MINT);
+                }
+                if let Some(color) = secondary {
+                    color_row(ui, "İkincil renk", color);
+                }
+                speed_slider(ui, speed);
             }
-            EffectSpec::Spectrum { speed } => {
-                self.effect_mode = EffectMode::Spectrum;
-                self.speed = speed;
-            }
+            EffectSpec::Spectrum { speed } => speed_slider(ui, speed),
         }
     }
 
-    fn settings_speed_from(&mut self, effect: &EffectSpec) {
-        if let EffectSpec::Wave { speed, .. }
-        | EffectSpec::Radial { speed, .. }
-        | EffectSpec::Breathing { speed, .. }
-        | EffectSpec::Spectrum { speed } = effect
-        {
-            self.speed = *speed;
+    fn light_settings(&mut self, ui: &mut egui::Ui) {
+        theme::card_title(ui, "Aydınlatma ayarları");
+        ui.add(
+            egui::Slider::new(&mut self.lighting.brightness, 0..=100)
+                .suffix("%")
+                .text("Parlaklık"),
+        );
+        let animated = EffectEngine::is_animated(&self.lighting.effect);
+        ui.add_enabled(
+            animated,
+            egui::Slider::new(&mut self.lighting.fps, 1..=60)
+                .suffix(" Hz")
+                .text("Kare hızı"),
+        );
+        ui.add_space(6.0);
+        if ui.add(theme::primary_button("Kaydet ve uygula")).clicked() {
+            match self.save_and_apply() {
+                Ok(message) => {
+                    self.lighting_error = None;
+                    self.set_notice(message);
+                }
+                Err(error) => self.lighting_error = Some(error),
+            }
+        }
+        if let Some(error) = &self.lighting_error {
+            ui.colored_label(theme::DANGER, error);
         }
     }
 
-    /// Effect described by the current editor fields.
-    pub(crate) fn build_effect(&self) -> EffectSpec {
-        match self.effect_mode {
-            EffectMode::Solid => EffectSpec::Solid {
-                color: self.primary,
-            },
-            EffectMode::Zones => EffectSpec::Zones {
-                colors: self.zone_colors,
-            },
-            EffectMode::Wave => EffectSpec::Wave {
-                colors: vec![self.primary, self.secondary],
-                speed: self.speed,
-                direction: self.direction,
-            },
-            EffectMode::Radial => EffectSpec::Radial {
-                inner: self.primary,
-                outer: self.secondary,
-                speed: self.speed,
-                outward: self.outward,
-            },
-            EffectMode::Breathing => EffectSpec::Breathing {
-                primary: self.primary,
-                secondary: Some(self.secondary),
-                speed: self.speed,
-            },
-            EffectMode::Spectrum => EffectSpec::Spectrum { speed: self.speed },
-        }
-    }
-
-    pub(crate) fn lighting_tab(&mut self, ui: &mut egui::Ui) {
-        self.backend_card(ui);
-        ui.add_space(14.0);
-
-        theme::card(ui, |ui| {
-            theme::card_title(ui, "Efekt");
-            ui.label(theme::hint(
-                "HP Victus / OMEN 4 bölgeli klavye: Sol, Orta, Sağ, WASD",
-            ));
-            ui.add_space(10.0);
-
-            ui.horizontal(|ui| {
-                ui.label("Mod");
-                egui::ComboBox::from_id_salt("effect-mode")
-                    .width(220.0)
-                    .selected_text(self.effect_mode.label())
-                    .show_ui(ui, |ui| {
-                        for mode in EffectMode::ALL {
-                            if ui
-                                .selectable_label(self.effect_mode == mode, mode.label())
-                                .clicked()
-                            {
-                                self.effect_mode = mode;
-                            }
-                        }
-                    });
-            });
-
-            ui.add_space(8.0);
-            match self.effect_mode {
-                EffectMode::Solid | EffectMode::Spectrum => {
-                    if self.effect_mode == EffectMode::Solid {
-                        Self::color_row(ui, "Renk", &mut self.primary);
-                    }
-                }
-                EffectMode::Zones => {
-                    ui.horizontal(|ui| {
-                        let labels = ["Sol", "Orta", "Sağ", "WASD"];
-                        for (label, color) in labels.iter().zip(self.zone_colors.iter_mut()) {
-                            ui.vertical(|ui| {
-                                ui.label(theme::hint(*label));
-                                Self::default_color_button(ui, color);
-                            });
-                        }
-                    });
-                }
-                EffectMode::Wave | EffectMode::Radial | EffectMode::Breathing => {
-                    Self::color_row(ui, "Birincil renk", &mut self.primary);
-                    Self::color_row(ui, "İkincil renk", &mut self.secondary);
-                }
-            }
-
-            if matches!(
-                self.effect_mode,
-                EffectMode::Wave
-                    | EffectMode::Radial
-                    | EffectMode::Breathing
-                    | EffectMode::Spectrum
-            ) {
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.label("Hız");
-                    ui.add(
-                        egui::Slider::new(&mut self.speed, 0.1..=5.0)
-                            .step_by(0.1)
-                            .show_value(true),
-                    );
-                });
-            }
-            if self.effect_mode == EffectMode::Wave {
-                ui.horizontal(|ui| {
-                    ui.label("Yön");
-                    ui.selectable_value(
-                        &mut self.direction,
-                        WaveDirection::LeftToRight,
-                        "Soldan sağa",
-                    );
-                    ui.selectable_value(
-                        &mut self.direction,
-                        WaveDirection::RightToLeft,
-                        "Sağdan sola",
-                    );
-                });
-            }
-            if self.effect_mode == EffectMode::Radial {
-                ui.checkbox(&mut self.outward, "Merkezden dışa doğru");
-            }
-
-            ui.add_space(10.0);
-            ui.separator();
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                ui.label("Parlaklık");
-                ui.add(
-                    egui::Slider::new(&mut self.lighting.brightness, 0..=100)
-                        .show_value(true)
-                        .suffix("%"),
-                );
-            });
-            ui.horizontal(|ui| {
-                ui.label("Kare hızı");
-                ui.add(
-                    egui::Slider::new(&mut self.lighting.fps, 1..=60)
-                        .show_value(true)
-                        .suffix(" Hz"),
-                );
-            });
-        });
-
-        ui.add_space(14.0);
-        theme::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                theme::card_title(ui, "Önizleme");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Bir kez uygula").clicked() {
-                        self.apply_lighting(0.0);
-                    }
-                    theme::toggle(ui, &mut self.live_preview);
-                    ui.label("Canlı");
-                });
-            });
-            ui.add_space(8.0);
-            let elapsed = self
-                .preview_start
-                .map_or(0.0, |start| start.elapsed().as_secs_f32());
-            let zones =
-                EffectEngine::sample(&self.build_effect(), elapsed, self.lighting.brightness);
-            ui.horizontal(|ui| {
-                let labels = ["Sol", "Orta", "Sağ", "WASD"];
-                for (index, label) in labels.iter().enumerate() {
-                    ui.vertical(|ui| {
-                        ui.label(theme::hint(*label));
-                        let color = zones.get(index).unwrap_or(Rgb::BLACK);
-                        Self::color_chip(ui, color, egui::Vec2::new(58.0, 34.0));
-                    });
-                }
-            });
-
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if ui.button("Kaydet").clicked() {
-                    self.save_lighting();
-                }
-                if let Some(error) = &self.lighting_error {
-                    ui.colored_label(theme::DANGER, error);
-                }
-            });
-            ui.label(theme::hint(format!(
-                "Profil dosyası: {}",
-                self.lighting_path.display()
-            )));
-        });
-
-        if self.live_preview {
-            let start = *self.preview_start.get_or_insert_with(Instant::now);
-            let elapsed = start.elapsed().as_secs_f32();
-            self.apply_lighting(elapsed);
-            ui.ctx().request_repaint_after(Duration::from_millis(50));
-        } else {
-            self.preview_start = None;
-        }
-    }
-
-    fn backend_card(&mut self, ui: &mut egui::Ui) {
-        theme::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                theme::card_title(ui, "Donanım");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Yeniden yokla").clicked() {
-                        match discover_backend() {
-                            Ok(backend) if backend.probe() => {
-                                self.backend_error = None;
-                                self.backend = Some(backend);
-                            }
-                            Ok(_) => {
-                                self.backend = None;
-                                self.backend_error = Some(
-                                    "Aydınlatma arayüzü bulunamadı; vickeys-dkms modülü yüklü mü?"
-                                        .to_string(),
-                                );
-                            }
-                            Err(error) => {
-                                self.backend = None;
-                                self.backend_error = Some(error.to_string());
-                            }
-                        }
-                    }
-                });
-            });
-
-            match &self.backend {
-                Some(backend) => {
-                    ui.horizontal(|ui| {
-                        theme::pill(ui, "hazır", theme::OK);
-                        ui.label(theme::hint(backend.name()));
-                    });
-                }
-                None => {
-                    if let Some(error) = &self.backend_error {
-                        ui.colored_label(theme::WARN, error);
-                    }
-                    ui.label(theme::hint(
-                        "Efektleri kaydedebilirsiniz; donanım hazır olduğunda uygulanır.",
-                    ));
-                }
-            }
-        });
-    }
-
-    fn color_row(ui: &mut egui::Ui, label: &str, color: &mut Rgb) {
-        ui.horizontal(|ui| {
-            ui.label(label);
-            Self::default_color_button(ui, color);
-            ui.label(
-                RichText::new(format!("#{}", color.to_hex()))
-                    .monospace()
-                    .size(11.0)
-                    .color(theme::MUTED),
-            );
-        });
-    }
-
-    fn apply_lighting(&mut self, elapsed: f32) {
-        self.lighting.effect = self.build_effect();
-        let zones = EffectEngine::sample(&self.lighting.effect, elapsed, self.lighting.brightness);
-        let result = self
-            .backend
-            .as_ref()
-            .map(|backend| backend.apply_zones(zones));
-        match result {
-            Some(Ok(())) => self.lighting_error = None,
-            Some(Err(error)) => self.lighting_error = Some(error.to_string()),
-            None => {
-                self.lighting_error = Some(
-                    "Aydınlatma arayüzü yok; efekt yalnızca önizlemede gösteriliyor.".to_string(),
-                );
-            }
-        }
-    }
-
-    fn save_lighting(&mut self) {
-        self.lighting.effect = self.build_effect();
+    fn save_and_apply(&mut self) -> Result<&'static str, String> {
         self.lighting = self.lighting.clone().normalized();
-        match self.lighting.save(&self.lighting_path) {
-            Ok(()) => {
-                self.lighting_error = None;
-                self.set_notice("Aydınlatma profili kaydedildi.");
-            }
-            Err(error) => self.lighting_error = Some(error.to_string()),
+        self.lighting
+            .save(&self.lighting_path)
+            .map_err(|error| error.to_string())?;
+        let Some(backend) = &self.backend else {
+            return Ok("Profil kaydedildi. Klavyeye uygulamak için RGB erişimi gerekiyor.");
+        };
+        let Some(_lock) = ProfileConfig::try_lock_hardware().map_err(|error| error.to_string())?
+        else {
+            return Ok("Profil kaydedildi. Aydınlatma servisi profili uygulayacak.");
+        };
+        let zones = EffectEngine::sample(&self.lighting.effect, 0.0, self.lighting.brightness);
+        backend
+            .apply_zones(zones)
+            .map_err(|error| format!("Profil kaydedildi ancak RGB uygulanamadı. {error}"))?;
+        if EffectEngine::is_animated(&self.lighting.effect) {
+            Ok("İlk kare uygulandı. Animasyon için vickeys kullanıcı servisini başlatın.")
+        } else {
+            Ok("Aydınlatma uygulandı.")
         }
     }
+}
+
+fn speed_slider(ui: &mut egui::Ui, speed: &mut f32) {
+    ui.add(egui::Slider::new(speed, 0.1..=5.0).text("Hız"));
+}
+
+fn color_row(ui: &mut egui::Ui, label: &str, color: &mut Rgb) {
+    ui.horizontal(|ui| {
+        AppState::default_color_button(ui, color);
+        ui.label(label);
+        ui.label(
+            RichText::new(format!("#{}", color.to_hex()))
+                .monospace()
+                .color(theme::MUTED),
+        );
+    });
 }

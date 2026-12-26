@@ -3818,6 +3818,7 @@ name = "vickeys-core"
 version = "0.1.1"
 dependencies = [
  "serde",
+ "tempfile",
  "thiserror 2.0.21",
  "toml",
 ]
@@ -3831,6 +3832,7 @@ dependencies = [
  "lewton",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "toml",
 ]

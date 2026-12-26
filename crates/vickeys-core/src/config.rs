@@ -3,7 +3,7 @@
 use crate::effect::EffectSpec;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -79,6 +79,33 @@ impl ProfileConfig {
             .join("config.toml"))
     }
 
+    /// Claims RGB writes for this user until the returned file is dropped.
+    pub fn try_lock_hardware() -> Result<Option<fs::File>, ConfigError> {
+        let path = if let Some(runtime) =
+            std::env::var_os("XDG_RUNTIME_DIR").filter(|value| !value.is_empty())
+        {
+            PathBuf::from(runtime).join("vickeys-rgb.lock")
+        } else {
+            Self::default_path()?.with_file_name("vickeys-rgb.lock")
+        };
+        let map_error = |source| ConfigError::Write {
+            path: path.clone(),
+            source,
+        };
+        fs::create_dir_all(path.parent().expect("lock has a parent")).map_err(map_error)?;
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .map_err(map_error)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(file)),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+            Err(std::fs::TryLockError::Error(error)) => Err(map_error(error)),
+        }
+    }
+
     /// Loads configuration from `path`, returning [`ProfileConfig::default`] if missing.
     pub fn load_or_default(path: &Path) -> Result<Self, ConfigError> {
         match fs::read_to_string(path) {
@@ -103,10 +130,20 @@ impl ProfileConfig {
             })?;
         }
         let body = toml::to_string_pretty(&self.clone().normalized())?;
-        fs::write(path, body).map_err(|source| ConfigError::Write {
+        let map_error = |source| ConfigError::Write {
             path: path.to_path_buf(),
             source,
-        })
+        };
+        let parent = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let mut pending = tempfile::NamedTempFile::new_in(parent).map_err(map_error)?;
+        pending.write_all(body.as_bytes()).map_err(map_error)?;
+        pending
+            .persist(path)
+            .map_err(|error| map_error(error.error))?;
+        Ok(())
     }
 }
 

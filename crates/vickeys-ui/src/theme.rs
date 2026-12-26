@@ -5,17 +5,15 @@ use eframe::egui::{
     Ui, Vec2,
 };
 
-pub const BG: Color32 = Color32::from_rgb(0x0b, 0x0d, 0x12);
-pub const PANEL: Color32 = Color32::from_rgb(0x12, 0x15, 0x1d);
-pub const CARD: Color32 = Color32::from_rgb(0x17, 0x1b, 0x25);
-pub const CARD_HOVER: Color32 = Color32::from_rgb(0x1e, 0x23, 0x31);
-pub const CARD_RAISED: Color32 = Color32::from_rgb(0x1b, 0x20, 0x2d);
-pub const BORDER: Color32 = Color32::from_rgb(0x26, 0x2c, 0x3b);
+pub const BG: Color32 = Color32::from_rgb(0x0f, 0x10, 0x1a);
+pub const PANEL: Color32 = Color32::from_rgb(0x15, 0x16, 0x23);
+pub const CARD: Color32 = Color32::from_rgb(0x19, 0x1b, 0x2b);
+pub const CARD_HOVER: Color32 = Color32::from_rgb(0x26, 0x28, 0x40);
+pub const BORDER: Color32 = Color32::from_rgb(0x37, 0x39, 0x51);
 pub const TEXT: Color32 = Color32::from_rgb(0xe8, 0xec, 0xf6);
-pub const MUTED: Color32 = Color32::from_rgb(0x8b, 0x93, 0xa7);
-pub const ACCENT: Color32 = Color32::from_rgb(0x00, 0xd4, 0xff);
-pub const ACCENT_DIM: Color32 = Color32::from_rgb(0x0a, 0x3a, 0x48);
-pub const ACCENT_SOFT: Color32 = Color32::from_rgba_premultiplied(0x00, 0x6a, 0x80, 0x30);
+pub const MUTED: Color32 = Color32::from_rgb(0xa2, 0xa8, 0xc2);
+pub const ACCENT: Color32 = Color32::from_rgb(0xb8, 0xae, 0xff);
+pub const ACCENT_DIM: Color32 = Color32::from_rgb(0x35, 0x2d, 0x59);
 pub const OK: Color32 = Color32::from_rgb(0x3d, 0xdc, 0x97);
 pub const WARN: Color32 = Color32::from_rgb(0xff, 0xc4, 0x4d);
 pub const DANGER: Color32 = Color32::from_rgb(0xff, 0x5c, 0x7a);
@@ -46,7 +44,7 @@ pub fn install(ctx: &egui::Context) {
         visuals.window_fill = PANEL;
         visuals.extreme_bg_color = Color32::from_rgb(0x0e, 0x11, 0x17);
         visuals.faint_bg_color = Color32::from_rgb(0x14, 0x18, 0x22);
-        visuals.override_text_color = Some(TEXT);
+
         visuals.hyperlink_color = ACCENT;
         visuals.warn_fg_color = WARN;
         visuals.error_fg_color = DANGER;
@@ -119,12 +117,14 @@ pub fn card_title(ui: &mut Ui, text: impl Into<String>) {
     ui.label(RichText::new(text.into()).size(16.0).strong());
 }
 
-/// Page heading plus one-line description.
-pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str) {
-    ui.label(RichText::new(title).size(26.0).strong());
-    ui.add_space(2.0);
-    ui.label(RichText::new(subtitle).size(13.0).color(MUTED));
+/// Primary page heading.
+pub fn page_header(ui: &mut Ui, title: &str) {
+    ui.label(RichText::new(title).size(32.0).strong().color(TEXT));
     ui.add_space(16.0);
+}
+
+pub fn primary_button(text: &str) -> egui::Button<'_> {
+    egui::Button::new(RichText::new(text).color(BG).strong()).fill(ACCENT)
 }
 
 /// Pill-shaped status label.
@@ -162,47 +162,15 @@ pub fn toggle(ui: &mut Ui, value: &mut bool) -> Response {
     response
 }
 
-/// Sidebar navigation entry with a title and a short description.
-pub fn nav_item(ui: &mut Ui, title: &str, subtitle: &str, selected: bool) -> Response {
-    let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 50.0), Sense::click());
-    if selected {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(10), ACCENT_SOFT);
-    } else if response.hovered() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(10), CARD_HOVER);
-    }
-    if selected {
-        ui.painter().rect_filled(
-            egui::Rect::from_min_size(
-                egui::pos2(rect.left() + 3.0, rect.top() + 13.0),
-                Vec2::new(3.0, rect.height() - 26.0),
-            ),
-            CornerRadius::same(2),
-            ACCENT,
-        );
-    }
-    let text_color = if selected { TEXT } else { MUTED };
-    ui.painter().text(
-        egui::pos2(rect.left() + 16.0, rect.top() + 18.0),
-        Align2::LEFT_CENTER,
-        title,
-        FontId::proportional(14.5),
-        text_color,
-    );
-    ui.painter().text(
-        egui::pos2(rect.left() + 16.0, rect.top() + 34.0),
-        Align2::LEFT_CENTER,
-        subtitle,
-        FontId::proportional(10.5),
-        if selected {
-            ACCENT
-        } else {
-            MUTED.gamma_multiply(0.75)
-        },
-    );
-    response
+/// Navigation button with a persistent selected state.
+pub fn nav_item(ui: &mut Ui, title: &str, selected: bool) -> Response {
+    let text =
+        RichText::new(title)
+            .size(14.0)
+            .strong()
+            .color(if selected { ACCENT } else { MUTED });
+    let button = egui::Button::new(text).selected(selected);
+    ui.add(button)
 }
 
 /// Fixed-height drop target.
@@ -227,19 +195,6 @@ pub fn drop_zone(ui: &mut Ui, text: &str) -> Response {
         text,
         FontId::proportional(12.5),
         if response.hovered() { ACCENT } else { MUTED },
-    );
-    response
-}
-
-/// Color preview block.
-pub fn color_swatch(ui: &mut Ui, color: egui::Color32, size: Vec2) -> Response {
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    ui.painter().rect_filled(rect, CornerRadius::same(6), color);
-    ui.painter().rect_stroke(
-        rect,
-        CornerRadius::same(6),
-        Stroke::new(1.0, BORDER),
-        egui::StrokeKind::Inside,
     );
     response
 }

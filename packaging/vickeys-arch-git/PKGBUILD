@@ -52,6 +52,8 @@ package_vickeys-arch-git() {
   install -Dm755 target/release/vickeys-daemon "${pkgdir}/usr/bin/vickeys-daemon"
   install -Dm755 target/release/vickeys-soundd "${pkgdir}/usr/bin/vickeys-soundd"
   install -Dm755 target/release/vickeys-ui "${pkgdir}/usr/bin/vickeys-ui"
+  install -Dm644 site/favicon.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/io.github.ulaskizilay.vickeys.svg"
+  install -Dm644 packaging/desktop/io.github.ulaskizilay.vickeys.desktop "${pkgdir}/usr/share/applications/io.github.ulaskizilay.vickeys.desktop"
   install -Dm644 systemd/vickeys.service "${pkgdir}/usr/lib/systemd/user/vickeys.service"
   install -Dm644 systemd/vickeys-sound.service "${pkgdir}/usr/lib/systemd/user/vickeys-sound.service"
   install -Dm644 udev/99-vickeys.rules "${pkgdir}/usr/lib/udev/rules.d/99-vickeys.rules"

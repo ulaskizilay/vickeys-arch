@@ -6,7 +6,6 @@ mod runner;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use std::process::ExitCode;
-use std::time::Instant;
 use vickeys_core::{discover_backend, EffectEngine, EffectSpec, ProfileConfig, Rgb, WaveDirection};
 
 #[derive(Parser)]
@@ -165,6 +164,10 @@ fn run(cli: Cli) -> Result<(), String> {
                 return Ok(());
             }
 
+            let Some(_lock) = ProfileConfig::try_lock_hardware().map_err(|e| e.to_string())? else {
+                println!("saved profile; the active lighting daemon will apply it");
+                return Ok(());
+            };
             let backend = discover_backend().map_err(|e| e.to_string())?;
             backend.apply_zones(frame).map_err(|e| e.to_string())?;
             if EffectEngine::is_animated(&normalized.effect) {
@@ -175,7 +178,6 @@ fn run(cli: Cli) -> Result<(), String> {
             } else {
                 println!("applied {}", frame.to_fourzone_hex());
             }
-            let _ = Instant::now();
             Ok(())
         }
     }

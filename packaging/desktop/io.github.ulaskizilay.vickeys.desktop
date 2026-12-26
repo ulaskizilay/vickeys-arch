@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vickeys
+Comment=Manage keyboard lighting and key sounds
+Comment[tr]=Klavye aydınlatmasını ve tuş seslerini yönet
+Exec=vickeys-ui
+Icon=io.github.ulaskizilay.vickeys
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=keyboard;lighting;RGB;sound;Victus;OMEN;
