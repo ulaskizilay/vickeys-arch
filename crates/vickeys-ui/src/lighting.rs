@@ -1,8 +1,11 @@
 //! Interactive preview and editor for the four-zone lighting profile.
 
 use crate::app::AppState;
+use crate::havit;
 use crate::theme;
 use eframe::egui::{self, RichText};
+use std::sync::mpsc::{self, TryRecvError};
+use std::thread;
 use std::time::{Duration, Instant};
 use vickeys_core::{discover_backend, EffectEngine, EffectSpec, ProfileConfig, Rgb, WaveDirection};
 
@@ -212,8 +215,78 @@ impl AppState {
                 Err(error) => self.lighting_error = Some(error),
             }
         }
+        ui.add_space(6.0);
+        let label = if self.havit_pending.is_some() {
+            "Havit senkronlanıyor…"
+        } else {
+            "Havit ile senkronla"
+        };
+        if ui
+            .add_enabled(
+                self.havit_present && self.havit_pending.is_none(),
+                egui::Button::new(label),
+            )
+            .clicked()
+        {
+            self.sync_havit();
+        }
+        if self.havit_present {
+            ui.label(theme::hint("Efekt Havit’in yerel RGB moduna aktarılır. Bölge renkleri Havit’te tek renkte birleştirilir."));
+        } else {
+            ui.label(theme::hint("Uyumlu Havit USB klavye bağlı değil."));
+        }
+        if let Some(error) = &self.havit_error {
+            ui.colored_label(theme::WARN, error);
+        }
         if let Some(error) = &self.lighting_error {
             ui.colored_label(theme::DANGER, error);
+        }
+    }
+
+    fn sync_havit(&mut self) {
+        self.havit_error = None;
+        match self.save_and_apply() {
+            Ok(message) => {
+                self.lighting_error = None;
+                self.set_notice(message);
+            }
+            Err(error) => {
+                self.lighting_error = Some(error);
+                return;
+            }
+        }
+
+        let profile = self.lighting.clone();
+        let ctx = self.ctx.clone();
+        let (sender, receiver) = mpsc::channel();
+        match thread::Builder::new()
+            .name("vickeys-havit".into())
+            .spawn(move || {
+                let _ = sender.send(havit::apply(&profile));
+                ctx.request_repaint();
+            }) {
+            Ok(_) => self.havit_pending = Some(receiver),
+            Err(error) => self.havit_error = Some(error.to_string()),
+        }
+    }
+
+    pub(crate) fn poll_havit(&mut self) {
+        if self.havit_scan.elapsed() >= Duration::from_secs(2) {
+            self.havit_present = havit::detected();
+            self.havit_scan = Instant::now();
+        }
+        let Some(pending) = &self.havit_pending else {
+            return;
+        };
+        let result = match pending.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err("Havit bağlantısı kesildi.".into()),
+        };
+        self.havit_pending = None;
+        match result {
+            Ok(()) => self.set_notice("Aydınlatma ayarları Havit’e aktarıldı."),
+            Err(error) => self.havit_error = Some(error),
         }
     }
 

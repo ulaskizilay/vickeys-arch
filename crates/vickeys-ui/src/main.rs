@@ -6,6 +6,7 @@
 
 mod about;
 mod app;
+mod havit;
 mod keyboard;
 mod lighting;
 mod theme;

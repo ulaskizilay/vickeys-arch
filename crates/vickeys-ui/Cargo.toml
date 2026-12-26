@@ -16,3 +16,4 @@ toml.workspace = true
 vickeys-core = { path = "../vickeys-core" }
 vickeys-sound = { path = "../vickeys-sound" }
 eframe.workspace = true
+libc = "0.2"

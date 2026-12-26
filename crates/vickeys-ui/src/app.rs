@@ -67,6 +67,10 @@ pub(crate) struct AppState {
     pub(crate) backend: Option<Box<dyn KeyboardBackend>>,
     pub(crate) backend_error: Option<String>,
     pub(crate) preview_start: Instant,
+    pub(crate) havit_present: bool,
+    pub(crate) havit_scan: Instant,
+    pub(crate) havit_pending: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
+    pub(crate) havit_error: Option<String>,
     brand: egui::TextureHandle,
 }
 
@@ -144,6 +148,10 @@ impl AppState {
             backend,
             backend_error,
             preview_start: Instant::now(),
+            havit_present: crate::havit::detected(),
+            havit_scan: Instant::now(),
+            havit_pending: None,
+            havit_error: None,
             brand,
         };
         if state.daemon_pid.is_none() {
@@ -164,6 +172,7 @@ impl AppState {
             self.preview_engine = None;
         }
         self.poll_daemon();
+        self.poll_havit();
         self.collect_dropped_files(ui.ctx());
         self.handle_window_keys(ui.ctx());
 

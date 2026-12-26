@@ -133,6 +133,20 @@ systemctl --user enable --now vickeys-sound
 
 The daemon reads `~/.config/vickeys/sound.toml`, hot-reloads pack/volume/enable changes within a second, and publishes its PID to `$XDG_RUNTIME_DIR/vickeys-soundd.pid`. `vickeys-ui` detects the daemon and disables its own playback to avoid doubled clicks. Output-device and excluded-keyboard changes require restarting the service.
 
+### Havit RGB sync
+
+Connect the verified wired Havit keyboard (USB `3151:502d`, controller ID `2418`, USB revision
+`0303`) and choose **Havit ile senkronla** under **Aydınlatma**. Vickeys saves the laptop profile
+and copies its effect, brightness and color to the closest Havit firmware mode. Four-zone and
+multi-color palettes use one combined color on the Havit. Each keyboard runs its animation
+independently at the closest available speed.
+
+The Arch package ships a udev rule for the Havit vendor control interface. Reconnect the keyboard
+after installing the rule. On a source install, copy `udev/71-vickeys-havit.rules` into
+`/etc/udev/rules.d/`, reload the rules and reconnect. The Havit RGB rule grants access to the
+active local session and is independent of the key-sound input permission. Vickeys checks the
+controller ID before writing LED settings because several keyboards share the USB ID.
+
 ### Sound packs
 
 Built-in packs are synthesized in Rust at the output sample rate (no audio files shipped):
