@@ -37,7 +37,7 @@ impl OutputDevice {
     pub fn detail(&self) -> String {
         match (self.sample_rate, self.channels) {
             (Some(rate), Some(channels)) => {
-                format!("{} Hz, {channels} kanal", rate / 1_000)
+                format!("{} Hz, {channels} kanal", rate)
             }
             _ => "sistem varsayılanı".to_string(),
         }
@@ -244,15 +244,15 @@ impl PlaybackHandle {
         if !self.enabled() {
             return;
         }
-        self.enqueue(key, pressed);
+        self.enqueue(key, pressed, false);
     }
 
     /// Plays a preview voice even when key sounds are disabled.
     pub fn preview(&self, key: &KeyInfo, pressed: bool) {
-        self.enqueue(key, pressed);
+        self.enqueue(key, pressed, true);
     }
 
-    fn enqueue(&self, key: &KeyInfo, pressed: bool) {
+    fn enqueue(&self, key: &KeyInfo, pressed: bool, preview: bool) {
         if !pressed && !self.release.load(Ordering::Relaxed) {
             return;
         }
@@ -266,7 +266,7 @@ impl PlaybackHandle {
         let Some(data) = pick_voice(voices, &self.rng) else {
             return;
         };
-        match self.actions.try_send(Action { data }) {
+        match self.actions.try_send(Action { data, preview }) {
             Ok(()) | Err(TrySendError::Full(_)) => {}
             Err(TrySendError::Disconnected(_)) => {
                 if !self.failed.swap(true, Ordering::Relaxed) {
@@ -310,10 +310,11 @@ fn write_lock<T>(lock: &RwLock<T>) -> std::sync::RwLockWriteGuard<'_, T> {
 
 struct Action {
     data: Arc<[f32]>,
+    preview: bool,
 }
 
 struct Voice {
-    data: Arc<[f32]>,
+    action: Action,
     position: usize,
 }
 
@@ -339,21 +340,20 @@ impl Mixer {
         T: SizedSample + FromSample<f32>,
     {
         self.drain_actions();
-        let gain = if self.enabled.load(Ordering::Relaxed) {
-            f32::from_bits(self.volume.load(Ordering::Relaxed))
-        } else {
-            0.0
-        };
+        let enabled = self.enabled.load(Ordering::Relaxed);
+        let gain = f32::from_bits(self.volume.load(Ordering::Relaxed));
 
         for frame in output.chunks_mut(channels) {
             let mut mix = 0.0f32;
             for index in 0..MAX_VOICES {
                 if let Some(voice) = &mut self.voices[index] {
-                    if let Some(sample) = voice.data.get(voice.position) {
-                        mix += *sample;
+                    if let Some(sample) = voice.action.data.get(voice.position) {
+                        if enabled || voice.action.preview {
+                            mix += *sample;
+                        }
                         voice.position += 1;
                     }
-                    if voice.position >= voice.data.len() {
+                    if voice.position >= voice.action.data.len() {
                         self.voices[index] = None;
                     }
                 }
@@ -367,13 +367,16 @@ impl Mixer {
 
     fn drain_actions(&mut self) {
         while let Ok(action) = self.receiver.try_recv() {
-            self.start_voice(action.data);
+            self.start_voice(action);
         }
     }
 
-    fn start_voice(&mut self, data: Arc<[f32]>) {
+    fn start_voice(&mut self, action: Action) {
         if let Some(slot) = self.voices.iter_mut().find(|slot| slot.is_none()) {
-            *slot = Some(Voice { data, position: 0 });
+            *slot = Some(Voice {
+                action,
+                position: 0,
+            });
             return;
         }
         let slot = self
@@ -381,7 +384,10 @@ impl Mixer {
             .iter_mut()
             .max_by_key(|slot| slot.as_ref().map_or(0, |voice| voice.position));
         if let Some(slot) = slot {
-            *slot = Some(Voice { data, position: 0 });
+            *slot = Some(Voice {
+                action,
+                position: 0,
+            });
         }
     }
 }
@@ -425,6 +431,7 @@ mod tests {
         sender
             .send(Action {
                 data: Arc::from(vec![0.5f32, -0.5]),
+                preview: false,
             })
             .expect("send");
         let mut output = [0.0f32; 8];
@@ -441,6 +448,7 @@ mod tests {
         sender
             .send(Action {
                 data: Arc::from(vec![1.0f32; 4]),
+                preview: false,
             })
             .expect("send");
         let mut output = [0.0f32; 8];
@@ -456,6 +464,7 @@ mod tests {
             sender
                 .send(Action {
                     data: Arc::from(vec![1.0f32; 4]),
+                    preview: false,
                 })
                 .expect("send");
         }
@@ -486,9 +495,9 @@ mod tests {
         );
 
         handle.preview(key, true);
-        assert!(
-            receiver.try_recv().is_ok(),
-            "preview did not enqueue a voice"
-        );
+        let mut mixer = Mixer::new(receiver, handle.volume.clone(), handle.enabled.clone());
+        let mut output = [0.0f32; 1024];
+        mixer.render(&mut output, 1);
+        assert!(output.iter().any(|sample| sample.abs() > 0.001));
     }
 }

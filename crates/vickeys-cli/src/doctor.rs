@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 use vickeys_core::backend::{HP_WMI_SYSFS_DIR, VICKEYS_SYSFS_DIR};
-use vickeys_core::SysfsBackend;
+use vickeys_core::{discover_backend, HardwareError};
 
 pub fn print_report() {
     let product = read_trimmed("/sys/class/dmi/id/product_name");
@@ -23,14 +23,15 @@ pub fn print_report() {
         sysfs_status(Path::new(HP_WMI_SYSFS_DIR).join("fourzone_color").as_path())
     );
 
-    match SysfsBackend::detect() {
-        Some(backend) => println!(
-            "  active  : {}",
-            vickeys_core::KeyboardBackend::name(&backend)
-        ),
-        None => {
-            println!("  active  : none (no writable RGB sysfs detected)");
+    match discover_backend() {
+        Ok(backend) => println!("  active  : {}", backend.name()),
+        Err(HardwareError::BackendUnavailable) => {
+            println!("  active  : none (RGB interface missing)");
             println!("  hint    : install vickeys-arch-dkms and run `sudo modprobe vickeys_wmi`");
+        }
+        Err(error) => {
+            println!("  active  : none ({error})");
+            println!("  hint    : check the installed udev rule and video group in this session");
         }
     }
 }

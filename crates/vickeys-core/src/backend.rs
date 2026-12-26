@@ -42,7 +42,7 @@ pub trait KeyboardBackend: Send + Sync {
     /// Human-readable backend identifier.
     fn name(&self) -> &'static str;
 
-    /// Returns `true` if the hardware interface is currently writable/present.
+    /// Returns `true` if the hardware interface is present.
     fn probe(&self) -> bool;
 
     /// Reads the current 4-zone colors if supported by the backend.
@@ -72,17 +72,27 @@ impl SysfsBackend {
     /// Probes default system paths for an active RGB keyboard sysfs interface.
     #[must_use]
     pub fn detect() -> Option<Self> {
-        let dkms = Self::new(VICKEYS_SYSFS_DIR, SysfsLayout::VickeysDkms);
-        if dkms.probe() {
-            return Some(dkms);
-        }
+        Self::candidates().into_iter().find(Self::probe)
+    }
 
-        let hp_wmi = Self::new(HP_WMI_SYSFS_DIR, SysfsLayout::HpWmiFourzone);
-        if hp_wmi.probe() {
-            return Some(hp_wmi);
+    /// Selects a writable interface and preserves the access error if all present interfaces fail.
+    pub fn detect_writable() -> Result<Self, HardwareError> {
+        let mut result = Err(HardwareError::BackendUnavailable);
+        for backend in Self::candidates().into_iter().filter(Self::probe) {
+            let path = backend.color_attr_path();
+            match fs::OpenOptions::new().write(true).open(&path) {
+                Ok(_) => return Ok(backend),
+                Err(source) => result = Err(HardwareError::SysfsIo { path, source }),
+            }
         }
+        result
+    }
 
-        None
+    fn candidates() -> [Self; 2] {
+        [
+            Self::new(VICKEYS_SYSFS_DIR, SysfsLayout::VickeysDkms),
+            Self::new(HP_WMI_SYSFS_DIR, SysfsLayout::HpWmiFourzone),
+        ]
     }
 
     fn color_attr_path(&self) -> PathBuf {
@@ -171,9 +181,7 @@ impl KeyboardBackend for MockBackend {
 
 /// Discovers the best available real hardware backend on the host.
 pub fn discover_backend() -> Result<Box<dyn KeyboardBackend>, HardwareError> {
-    SysfsBackend::detect()
-        .map(|backend| Box::new(backend) as Box<dyn KeyboardBackend>)
-        .ok_or(HardwareError::BackendUnavailable)
+    SysfsBackend::detect_writable().map(|backend| Box::new(backend) as Box<dyn KeyboardBackend>)
 }
 
 fn write_sysfs(path: &Path, value: &str) -> Result<(), HardwareError> {

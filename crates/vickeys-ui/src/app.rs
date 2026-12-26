@@ -53,6 +53,7 @@ pub(crate) struct AppState {
     pub(crate) settings_path: PathBuf,
     pub(crate) settings_error: Option<String>,
     pub(crate) engine: Option<AudioEngine>,
+    preview_engine: Option<(AudioEngine, Instant)>,
     pub(crate) handle: Option<PlaybackHandle>,
     /// Shared with listener threads so the engine can be restarted (daemon
     /// hand-over, output device change) without leaving stale handles behind.
@@ -131,6 +132,7 @@ impl AppState {
             settings_path,
             settings_error,
             engine: None,
+            preview_engine: None,
             handle: None,
             playback: Arc::new(RwLock::new(None)),
             listener: None,
@@ -170,8 +172,16 @@ impl AppState {
     pub(crate) fn show(&mut self, ui: &mut egui::Ui) {
         ui.ctx().request_repaint_after(Duration::from_millis(500));
         self.prune_pressed();
+        if self
+            .preview_engine
+            .as_ref()
+            .is_some_and(|(_, started)| started.elapsed() >= Duration::from_secs(2))
+        {
+            self.preview_engine = None;
+        }
         self.poll_daemon();
         self.collect_dropped_files(ui.ctx());
+        self.handle_window_keys(ui.ctx());
 
         egui::Panel::left("vickeys-nav")
             .exact_size(218.0)
@@ -306,6 +316,16 @@ impl AppState {
                 )));
             }
 
+            if self.daemon_pid.is_none()
+                && self
+                    .listener
+                    .as_ref()
+                    .is_some_and(|listener| listener.status().permission_denied())
+                && ui.link("Arka planda çalmak için klavye izni").clicked()
+            {
+                self.tab = Tab::Keyboard;
+            }
+
             if let Some(error) = &self.engine_error {
                 ui.add_space(8.0);
                 ui.colored_label(theme::DANGER, format!("Ses motoru: {error}"));
@@ -356,9 +376,9 @@ impl AppState {
                             theme::OK,
                         );
                     } else if status.permission_denied() {
-                        theme::pill(ui, "Klavye izni yok", theme::WARN);
+                        theme::pill(ui, "Ses yalnızca bu pencerede", theme::WARN);
                     } else {
-                        theme::pill(ui, "Klavye bulunamadı", theme::MUTED);
+                        theme::pill(ui, "Ses yalnızca bu pencerede", theme::MUTED);
                     }
                 }
                 None if self.daemon_pid.is_some() => {
@@ -616,12 +636,88 @@ impl AppState {
         }
     }
 
-    fn preview_sound(&self) {
-        let Some(handle) = &self.handle else {
+    fn handle_window_keys(&self, ctx: &egui::Context) {
+        let local_playback = self.daemon_pid.is_none()
+            && self
+                .listener
+                .as_ref()
+                .is_none_or(|listener| !listener.status().is_listening());
+        if !local_playback && self.daemon_pid.is_none() {
+            return;
+        }
+        ctx.input(|input| {
+            for event in &input.events {
+                let egui::Event::Key {
+                    key,
+                    physical_key,
+                    pressed,
+                    repeat: false,
+                    ..
+                } = event
+                else {
+                    continue;
+                };
+                let physical = physical_key.unwrap_or(*key);
+                let name = physical.name();
+                let info = KEY_TABLE.iter().find(|info| {
+                    use egui::Key;
+                    match physical {
+                        Key::Equals => info.dom == "Equal",
+                        Key::OpenBracket => info.dom == "BracketLeft",
+                        Key::CloseBracket => info.dom == "BracketRight",
+                        Key::ArrowUp => info.dom == "ArrowUp",
+                        Key::ArrowDown => info.dom == "ArrowDown",
+                        Key::ArrowLeft => info.dom == "ArrowLeft",
+                        Key::ArrowRight => info.dom == "ArrowRight",
+                        _ => {
+                            info.dom == name
+                                || info.dom.strip_prefix("Key") == Some(name)
+                                || info.dom.strip_prefix("Digit") == Some(name)
+                        }
+                    }
+                });
+                if let Some(info) = info {
+                    if let Some(handle) = self.handle.as_ref().filter(|_| local_playback) {
+                        handle.play(info, *pressed);
+                    }
+                    if let Ok(mut keys) = self.pressed.lock() {
+                        if *pressed {
+                            keys.insert(info.dom, Instant::now());
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    fn preview_sound(&mut self) {
+        let Some(key) = KEY_TABLE.iter().find(|key| key.dom == "KeyA") else {
             return;
         };
-        if let Some(key) = KEY_TABLE.iter().find(|key| key.dom == "KeyA") {
+        if let Some(handle) = &self.handle {
             handle.preview(key, true);
+        } else if self.daemon_pid.is_some() {
+            let preview = AudioEngine::start(
+                self.settings.output_device.as_deref(),
+                self.settings.volume,
+                false,
+            )
+            .map_err(|error| error.to_string())
+            .and_then(|engine| {
+                let pack = load_pack(&self.settings.pack, engine.sample_rate())
+                    .map_err(|error| error.to_string())?;
+                let handle = engine.handle();
+                handle.set_pack(pack);
+                handle.preview(key, true);
+                Ok(engine)
+            });
+            match preview {
+                Ok(engine) => {
+                    self.preview_engine = Some((engine, Instant::now()));
+                    self.engine_error = None;
+                }
+                Err(error) => self.engine_error = Some(error),
+            }
         }
     }
 

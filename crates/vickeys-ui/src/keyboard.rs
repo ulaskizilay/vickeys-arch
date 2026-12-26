@@ -159,9 +159,7 @@ impl AppState {
         ui.add_space(14.0);
         theme::card(ui, |ui| {
             theme::card_title(ui, "Tuş önizlemesi");
-            ui.label(theme::hint(
-                "Basılan tuşlar ses motoru etkinken burada yanar",
-            ));
+            ui.label(theme::hint("Bir tuşa bastığınızda önizlemede yanar."));
             ui.add_space(10.0);
             self.keyboard_visual(ui);
         });
@@ -179,7 +177,9 @@ impl AppState {
                     .color(theme::WARN),
             );
             ui.add_space(6.0);
-            ui.label("Kullanıcınızı input grubuna ekleyin:");
+            ui.label(
+                "Pencere dışındaki tuşları okumak için kullanıcı hesabınızı input grubuna ekleyin.",
+            );
             ui.add_space(4.0);
             ui.code("sudo usermod -aG input $USER");
             ui.add_space(6.0);
@@ -187,7 +187,7 @@ impl AppState {
                 "Ardından oturumu kapatıp açın (veya yeniden başlatın). Kontrol: id -nG",
             ));
             ui.label(theme::hint(
-                "Not: bu makinede /dev/input aygıtlarında uaccess ACL tanımlı değil, input grubu zorunlu.",
+                "input grubu sistemdeki giriş aygıtlarını okuma yetkisi verir. Pencere içindeki önizleme bu izne ihtiyaç duymaz.",
             ));
         });
     }

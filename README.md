@@ -83,13 +83,12 @@ Enable unprivileged access, load the kernel module, and start the user daemon:
 
 ```bash
 sudo usermod -aG video "$USER"
-sudo usermod -aG input "$USER"
 sudo modprobe vickeys_wmi
 vickeys doctor
 systemctl --user enable --now vickeys
 ```
 
-`video` is for RGB sysfs, `input` is for reading `/dev/input/event*`. Both group changes take effect after logging out and back in (or rebooting).
+The `video` group grants access to the RGB sysfs interface. Log out and back in (or reboot) for the group change to take effect.
 
 > Note: On CachyOS kernels built with Clang (`CONFIG_CC_IS_CLANG=y`), ensure `clang` and `linux-cachyos-headers` (or `linux-cachyos-lts-headers`) are installed. `dkms/Makefile` passes `LLVM=1` automatically.
 
@@ -116,13 +115,13 @@ vickeys-soundd    # optional background key-sound service
 
 ### Key capture permission
 
-Key sounds are read from `/dev/input/event*` through evdev. On systems without `uaccess` ACLs for input devices (most Arch installs), your user must be in the `input` group:
+The desktop app can play key sounds while its window has focus. Global key sounds are read from `/dev/input/event*` through evdev. On systems without `uaccess` ACLs for input devices (most Arch installs), your user must be in the `input` group:
 
 ```bash
 sudo usermod -aG input "$USER"
 ```
 
-Log out and back in afterwards. Check with `id -nG | grep -w input`; the GUI shows a reminder and the exact command when access is denied.
+Membership lets applications running as your user read input devices. Log out and back in afterwards. Check with `id -nG | grep -w input`; the GUI shows a reminder and the exact command when access is denied.
 
 ### Sound daemon
 
