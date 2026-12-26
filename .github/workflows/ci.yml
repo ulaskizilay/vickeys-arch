@@ -21,7 +21,7 @@ jobs:
     container: archlinux:latest
     steps:
       - name: Install base packages
-        run: pacman -Sy --noconfirm --needed base-devel git rustup
+        run: pacman -Sy --noconfirm --needed base-devel git rustup alsa-lib
 
       - uses: actions/checkout@v4
 
@@ -45,7 +45,7 @@ jobs:
     container: archlinux:latest
     steps:
       - name: Install base packages
-        run: pacman -Sy --noconfirm --needed base-devel git rustup
+        run: pacman -Sy --noconfirm --needed base-devel git rustup alsa-lib
 
       - uses: actions/checkout@v4
 

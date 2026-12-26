@@ -1,0 +1,14 @@
+[Unit]
+Description=vickeys mechanical keyboard sound daemon
+Documentation=https://github.com/ulaskizilay/vickeys-arch
+After=pipewire.service pipewire-pulse.service pulseaudio.service sound.target graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/vickeys-soundd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

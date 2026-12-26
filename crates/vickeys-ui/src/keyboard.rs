@@ -1,0 +1,295 @@
+//! Input device status, permission guidance, and the on-screen keyboard.
+
+use crate::app::AppState;
+use crate::theme;
+use eframe::egui::{self, Align2, CornerRadius, FontId, Pos2, Rect, RichText, Stroke, Vec2};
+use std::collections::HashSet;
+use vickeys_sound::KEY_TABLE;
+
+/// One key cell: DOM code and relative width.
+const ROWS: &[&[(&str, f32)]] = &[
+    &[
+        ("Digit1", 1.0),
+        ("Digit2", 1.0),
+        ("Digit3", 1.0),
+        ("Digit4", 1.0),
+        ("Digit5", 1.0),
+        ("Digit6", 1.0),
+        ("Digit7", 1.0),
+        ("Digit8", 1.0),
+        ("Digit9", 1.0),
+        ("Digit0", 1.0),
+        ("Minus", 1.0),
+        ("Equal", 1.0),
+        ("Backspace", 2.0),
+    ],
+    &[
+        ("Tab", 1.5),
+        ("KeyQ", 1.0),
+        ("KeyW", 1.0),
+        ("KeyE", 1.0),
+        ("KeyR", 1.0),
+        ("KeyT", 1.0),
+        ("KeyY", 1.0),
+        ("KeyU", 1.0),
+        ("KeyI", 1.0),
+        ("KeyO", 1.0),
+        ("KeyP", 1.0),
+        ("BracketLeft", 1.0),
+        ("BracketRight", 1.0),
+        ("Backslash", 1.5),
+    ],
+    &[
+        ("CapsLock", 1.8),
+        ("KeyA", 1.0),
+        ("KeyS", 1.0),
+        ("KeyD", 1.0),
+        ("KeyF", 1.0),
+        ("KeyG", 1.0),
+        ("KeyH", 1.0),
+        ("KeyJ", 1.0),
+        ("KeyK", 1.0),
+        ("KeyL", 1.0),
+        ("Semicolon", 1.0),
+        ("Quote", 1.0),
+        ("Enter", 2.2),
+    ],
+    &[
+        ("ShiftLeft", 2.3),
+        ("KeyZ", 1.0),
+        ("KeyX", 1.0),
+        ("KeyC", 1.0),
+        ("KeyV", 1.0),
+        ("KeyB", 1.0),
+        ("KeyN", 1.0),
+        ("KeyM", 1.0),
+        ("Comma", 1.0),
+        ("Period", 1.0),
+        ("Slash", 1.0),
+        ("ShiftRight", 2.5),
+    ],
+    &[
+        ("ControlLeft", 1.4),
+        ("MetaLeft", 1.2),
+        ("AltLeft", 1.2),
+        ("Space", 6.0),
+        ("AltRight", 1.2),
+        ("ControlRight", 1.4),
+    ],
+];
+
+impl AppState {
+    pub(crate) fn keyboard_tab(&mut self, ui: &mut egui::Ui) {
+        let status = self.listener.as_ref().map(|listener| listener.status());
+
+        if self.daemon_pid.is_some() {
+            ui.horizontal_wrapped(|ui| {
+                theme::pill(ui, "vickeys-soundd etkin", theme::OK);
+                ui.label(theme::hint(
+                    "Tuşlar servis tarafından okunuyor; bu sekme yalnızca durumu gösterir.",
+                ));
+            });
+            ui.add_space(12.0);
+        }
+
+        if let Some(status) = &status {
+            if status.permission_denied() {
+                self.permission_card(ui);
+                ui.add_space(14.0);
+            }
+        }
+
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                theme::card_title(ui, "Giriş aygıtları");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if self.listener.is_none() && ui.button("Dinleyiciyi başlat").clicked() {
+                        self.start_listener();
+                    }
+                });
+            });
+            ui.label(theme::hint(
+                "Tuşlar doğrudan /dev/input/event* üzerinden okunur",
+            ));
+            ui.add_space(10.0);
+
+            match &status {
+                Some(status) if status.is_listening() => {
+                    for device in &status.devices {
+                        ui.horizontal(|ui| {
+                            theme::pill(ui, "okunuyor", theme::OK);
+                            ui.label(&device.name);
+                            ui.label(
+                                RichText::new(device.path.display().to_string())
+                                    .monospace()
+                                    .size(11.0)
+                                    .color(theme::MUTED),
+                            );
+                        });
+                    }
+                }
+                Some(status) if !status.errors.is_empty() => {
+                    ui.label("Klavye aygıtı açılamadı:");
+                    for error in status.errors.iter().take(4) {
+                        ui.label(
+                            RichText::new(error)
+                                .monospace()
+                                .size(11.0)
+                                .color(theme::DANGER),
+                        );
+                    }
+                    if status.errors.len() > 4 {
+                        ui.label(theme::hint(format!(
+                            "ve {} aygıt daha; ayrıntı için terminalden vickeys-ui çalıştırın",
+                            status.errors.len() - 4
+                        )));
+                    }
+                }
+                Some(_) => {
+                    ui.label(theme::hint("Klavye aranıyor…"));
+                }
+                None => {
+                    ui.label(theme::hint(
+                        "Dinleyici çalışmıyor. vickeys-soundd kullanıyorsanız bu beklenen durumdur.",
+                    ));
+                }
+            }
+        });
+
+        ui.add_space(14.0);
+        theme::card(ui, |ui| {
+            theme::card_title(ui, "Tuş önizlemesi");
+            ui.label(theme::hint(
+                "Basılan tuşlar ses motoru etkinken burada yanar",
+            ));
+            ui.add_space(10.0);
+            self.keyboard_visual(ui);
+        });
+
+        ui.add_space(14.0);
+        self.excluded_card(ui, status.as_ref());
+    }
+
+    fn permission_card(&self, ui: &mut egui::Ui) {
+        theme::card(ui, |ui| {
+            ui.label(
+                RichText::new("Klavye okuma izni gerekiyor")
+                    .size(15.0)
+                    .strong()
+                    .color(theme::WARN),
+            );
+            ui.add_space(6.0);
+            ui.label("Kullanıcınızı input grubuna ekleyin:");
+            ui.add_space(4.0);
+            ui.code("sudo usermod -aG input $USER");
+            ui.add_space(6.0);
+            ui.label(theme::hint(
+                "Ardından oturumu kapatıp açın (veya yeniden başlatın). Kontrol: id -nG",
+            ));
+            ui.label(theme::hint(
+                "Not: bu makinede /dev/input aygıtlarında uaccess ACL tanımlı değil, input grubu zorunlu.",
+            ));
+        });
+    }
+
+    fn excluded_card(&mut self, ui: &mut egui::Ui, status: Option<&vickeys_sound::ListenerStatus>) {
+        let previous = self.settings.excluded_devices.clone();
+        theme::card(ui, |ui| {
+            theme::card_title(ui, "Yok sayılan klavyeler");
+            ui.label(theme::hint(
+                "Birden fazla klavye varsa, ses çalmasını istemediğiniz aygıtı işaretleyin",
+            ));
+            ui.add_space(8.0);
+
+            match status {
+                Some(status) if !status.devices.is_empty() => {
+                    for device in &status.devices {
+                        let mut excluded = self
+                            .settings
+                            .excluded_devices
+                            .iter()
+                            .any(|name| name == &device.name);
+                        if ui.checkbox(&mut excluded, &device.name).changed() {
+                            if excluded {
+                                self.settings.excluded_devices.push(device.name.clone());
+                            } else {
+                                self.settings
+                                    .excluded_devices
+                                    .retain(|name| name != &device.name);
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    ui.label(theme::hint(
+                        "Aygıt listesi boş; dinleyici başladığında aygıt adları burada görünür.",
+                    ));
+                }
+            }
+
+            if self.settings.excluded_devices != previous {
+                if let Err(error) = self.settings.save(&self.settings_path) {
+                    self.settings_error = Some(error.to_string());
+                }
+                self.set_notice("Yok sayılan klavye listesi kaydedildi; yeniden başlatma gerekir.");
+            }
+        });
+    }
+
+    fn keyboard_visual(&self, ui: &mut egui::Ui) {
+        let active: HashSet<&str> = self
+            .pressed
+            .lock()
+            .map(|map| map.keys().copied().collect())
+            .unwrap_or_default();
+
+        let width = ui.available_width().max(360.0);
+        let key_height = 34.0;
+        let gap = 5.0;
+        let total_height = ROWS.len() as f32 * (key_height + gap);
+        let (rect, _) =
+            ui.allocate_exact_size(Vec2::new(width, total_height), egui::Sense::hover());
+        let painter = ui.painter();
+        let mut y = rect.top();
+
+        for row in ROWS {
+            let units: f32 = row.iter().map(|cell| cell.1).sum();
+            let gaps = gap * (row.len().saturating_sub(1)) as f32;
+            let unit_width = (rect.width() - gaps) / units.max(1.0);
+            let mut x = rect.left();
+            for (dom, weight) in *row {
+                let size = Vec2::new(unit_width * weight, key_height);
+                let cell = Rect::from_min_size(Pos2::new(x, y), size);
+                let pressed = active.contains(dom);
+                let (fill, border, text) = if pressed {
+                    (theme::ACCENT, theme::ACCENT, theme::BG)
+                } else {
+                    (theme::CARD_RAISED, theme::BORDER, theme::MUTED)
+                };
+                painter.rect_filled(cell, CornerRadius::same(6), fill);
+                painter.rect_stroke(
+                    cell,
+                    CornerRadius::same(6),
+                    Stroke::new(1.0, border),
+                    egui::StrokeKind::Inside,
+                );
+                painter.text(
+                    cell.center(),
+                    Align2::CENTER_CENTER,
+                    label_for(dom),
+                    FontId::proportional(10.5),
+                    text,
+                );
+                x += size.x + gap;
+            }
+            y += key_height + gap;
+        }
+    }
+}
+
+fn label_for(dom: &str) -> &str {
+    KEY_TABLE
+        .iter()
+        .find(|key| key.dom == dom)
+        .map_or(dom, |key| key.label)
+}

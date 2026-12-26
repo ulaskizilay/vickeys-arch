@@ -2,6 +2,15 @@
 
 All notable changes to `vickeys-arch` will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- `vickeys-sound` crate: procedural Blue/Brown/Red/Topre switch synthesis, Mechvibes V2 sound packs (`config.json` + OGG/WAV timing slices) with best-effort V1 `defines`, a preallocated cpal voice mixer, evdev key capture, and `sound.toml` persistence.
+- `vickeys-soundd` daemon that keeps key sounds alive in the background and hot-reloads `~/.config/vickeys/sound.toml`.
+- `vickeys-ui` eframe/egui control panel with sound, lighting, keyboard, and about tabs, live key visualizer, sound-pack drag and drop, and lighting effect preview.
+- `systemd/vickeys-sound.service` user unit plus PKGBUILD/release packaging for `vickeys-ui` and `vickeys-soundd`.
+- ADR-0003 documenting the Rust sound engine, daemon/GUI split, and dependency choices.
+
 ## [0.1.1] - 2026-12-13
 
 ### Fixed

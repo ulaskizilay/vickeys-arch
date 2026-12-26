@@ -1,0 +1,18 @@
+[package]
+name = "vickeys-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Mechvibes-style keyboard sound and lighting control panel for vickeys"
+
+[[bin]]
+name = "vickeys-ui"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+toml.workspace = true
+vickeys-core = { path = "../vickeys-core" }
+vickeys-sound = { path = "../vickeys-sound" }
+eframe.workspace = true

@@ -15,7 +15,7 @@ jobs:
     container: archlinux:latest
     steps:
       - name: Install base packages
-        run: pacman -Sy --noconfirm --needed base-devel git rustup tar
+        run: pacman -Sy --noconfirm --needed base-devel git rustup tar alsa-lib
 
       - uses: actions/checkout@v4
 
@@ -36,7 +36,7 @@ jobs:
       - name: Package release archive
         run: |
           mkdir -p dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64
-          cp target/release/vickeys target/release/vickeys-daemon dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/
+          cp target/release/vickeys target/release/vickeys-daemon target/release/vickeys-soundd target/release/vickeys-ui dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/
           cp LICENSE README.md CHANGELOG.md dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/
           cp -r dkms systemd udev dist/vickeys-arch-${GITHUB_REF_NAME}-x86_64/
           tar -C dist -czf vickeys-arch-${GITHUB_REF_NAME}-x86_64.tar.gz vickeys-arch-${GITHUB_REF_NAME}-x86_64

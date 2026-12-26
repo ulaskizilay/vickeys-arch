@@ -30,7 +30,19 @@ check() {
 package_vickeys-arch-git() {
   pkgdesc='HP Victus and OMEN 4-zone RGB keyboard controller and effect daemon for Arch Linux and CachyOS'
   license=('MIT')
-  depends=('gcc-libs' 'systemd')
+  depends=(
+    'gcc-libs'
+    'systemd'
+    'alsa-lib'
+    'libglvnd'
+    'libxkbcommon'
+    'wayland'
+    'libx11'
+    'libxcursor'
+    'libxrandr'
+    'libxi'
+    'fontconfig'
+  )
   optdepends=('vickeys-arch-dkms-git: independent kernel WMI bridge for models without upstream hp-wmi RGB sysfs')
   provides=('vickeys-arch')
   conflicts=('vickeys-arch')
@@ -38,7 +50,10 @@ package_vickeys-arch-git() {
   cd "${srcdir}/vickeys-arch"
   install -Dm755 target/release/vickeys "${pkgdir}/usr/bin/vickeys"
   install -Dm755 target/release/vickeys-daemon "${pkgdir}/usr/bin/vickeys-daemon"
+  install -Dm755 target/release/vickeys-soundd "${pkgdir}/usr/bin/vickeys-soundd"
+  install -Dm755 target/release/vickeys-ui "${pkgdir}/usr/bin/vickeys-ui"
   install -Dm644 systemd/vickeys.service "${pkgdir}/usr/lib/systemd/user/vickeys.service"
+  install -Dm644 systemd/vickeys-sound.service "${pkgdir}/usr/lib/systemd/user/vickeys-sound.service"
   install -Dm644 udev/99-vickeys.rules "${pkgdir}/usr/lib/udev/rules.d/99-vickeys.rules"
   install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
   install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
